@@ -391,14 +391,15 @@ export function createMemoryTreeScene({
   miniFolGeo.setAttribute("aSize", new THREE.BufferAttribute(miniFolSize, 1));
   treeGroup.add(new THREE.Points(miniFolGeo, folMat));
 
-  // 4. 8 bóng tròn phát sáng có ảnh nhỏ bên trong phân bố đều khắp tán lá
+  // 4. Các bóng tròn phát sáng có ảnh nhỏ bên trong phân bố đều khắp tán lá
   const photoOrbs = [];
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const orbCount = Math.min(12, Math.max(8, photos.length));
 
-  for (let idx = 0; idx < 8; idx++) {
+  for (let idx = 0; idx < orbCount; idx++) {
     const photoItem = photos[idx % photos.length] || { src: "", caption: "" };
 
-    const tNorm = (idx + 0.5) / 8;
+    const tNorm = (idx + 0.5) / orbCount;
     const yNorm = 1 - tNorm * 1.55;
     const clampedY = Math.max(-0.62, Math.min(0.75, yNorm)) + (Math.random() - 0.5) * 0.14;
     const radialRing = Math.sqrt(Math.max(0.18, 1 - clampedY * clampedY));

@@ -91,6 +91,7 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
   const sparkles = [];
   const shockwaves = [];
   let activeStarPortal = null;
+  let activeSwirlVortex = null;
 
   const pointer = { x: -9999, y: -9999, active: false };
   let parallaxX = 0;
@@ -633,6 +634,29 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
       ctx.fill();
     }
 
+    // 4. Vòng xoáy tròn lấp lánh khi chuyển cảnh từ sách sang cây 3D
+    if (activeSwirlVortex) {
+      const elapsed = performance.now() - activeSwirlVortex.startTime;
+      const p = Math.min(1, elapsed / 1050);
+      const cx = width * 0.5;
+      const cy = height * 0.5;
+      const fade = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3);
+
+      for (const vp of activeSwirlVortex.particles) {
+        const ang = vp.baseAngle + p * vp.rotSpeed;
+        const rad = vp.startRadius * (1 - p * 0.88);
+        const vx = cx + Math.cos(ang) * rad;
+        const vy = cy + Math.sin(ang) * rad;
+        ctx.fillStyle = vp.pink
+          ? `rgba(255, 140, 175, ${fade * 0.9})`
+          : `rgba(255, 255, 255, ${fade * 0.95})`;
+        ctx.beginPath();
+        ctx.arc(vx, vy, vp.size * (0.6 + 0.6 * (1 - p)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (p >= 1) activeSwirlVortex = null;
+    }
+
     rafId = requestAnimationFrame(loop);
   }
 
@@ -641,6 +665,17 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
   return {
     setMode(nextMode) {
       mode = nextMode;
+    },
+    triggerSwirlVortex() {
+      const maxR = Math.min(width, height) * 0.42;
+      const particles = Array.from({ length: 90 }, (_, idx) => ({
+        baseAngle: (idx / 90) * Math.PI * 2 + Math.random() * 0.4,
+        startRadius: maxR * (0.25 + Math.random() * 0.75),
+        rotSpeed: 7 + Math.random() * 6,
+        size: 2.5 + Math.random() * 3.5,
+        pink: idx % 2 === 0
+      }));
+      activeSwirlVortex = { startTime: performance.now(), particles };
     },
     destroy() {
       if (rafId) cancelAnimationFrame(rafId);

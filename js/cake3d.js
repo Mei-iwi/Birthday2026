@@ -181,41 +181,109 @@ export function createBirthdayCakeScene({
 
   const totalParticles = targets.length / 3;
   const textTargets = new Float32Array(totalParticles * 3);
+  const textColors = new Float32Array(totalParticles * 3);
   const wordOrders = new Float32Array(totalParticles);
 
-  // Hàm lấy mẫu pixel của chuỗi chữ theo từng từ để hạt vẽ lên từng từ một thành câu
+  // Hàm vẽ bông hoa, lá và chim nhỏ trang trí quanh dòng "Happy Birthday" cuối cùng
+  function drawFlower(ctx, cx, cy, r, petalCol, centerCol) {
+    ctx.fillStyle = petalCol;
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72, r * 0.55, r * 0.36, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = centerCol;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawLeaf(ctx, x, y, angle, len, col) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(len * 0.5, 0, len * 0.55, len * 0.24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBird(ctx, cx, cy, scale, facingRight = true) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(facingRight ? scale : -scale, scale);
+    // Thân chim
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 24, 15, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    // Đầu chim
+    ctx.beginPath();
+    ctx.arc(19, -11, 11, 0, Math.PI * 2);
+    ctx.fill();
+    // Cánh chim xanh ngọc pastel
+    ctx.fillStyle = "#64dfdf";
+    ctx.beginPath();
+    ctx.ellipse(-6, -12, 18, 9, -0.55, 0, Math.PI * 2);
+    ctx.fill();
+    // Đuôi chim
+    ctx.fillStyle = "#ff8fab";
+    ctx.beginPath();
+    ctx.moveTo(-20, 0);
+    ctx.lineTo(-40, -10);
+    ctx.lineTo(-34, 6);
+    ctx.closePath();
+    ctx.fill();
+    // Mỏ chim vàng cam
+    ctx.fillStyle = "#ffaa33";
+    ctx.beginPath();
+    ctx.moveTo(29, -12);
+    ctx.lineTo(39, -9);
+    ctx.lineTo(29, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Hàm lấy mẫu pixel của chuỗi chữ theo từng chữ cái
   const textCanvas = document.createElement("canvas");
   const textCtx = textCanvas.getContext("2d", { willReadFrequently: true });
 
   function updateTextTargets(text) {
-    const cw = 1400;
-    const ch = 460;
+    const isFinalHB = String(text).trim().toLowerCase() === "happy birthday";
+    const cw = isFinalHB ? 1500 : 1400;
+    const ch = isFinalHB ? 560 : 460;
     textCanvas.width = cw;
     textCanvas.height = ch;
 
     const lines = String(text).split("\n");
-    let fontSize = lines.length > 1 ? 74 : 96;
-    textCtx.font = `700 ${fontSize}px 'Quicksand', 'Nunito', sans-serif`;
+    let fontSize = isFinalHB ? 148 : lines.length > 1 ? 74 : 96;
+    const fontFamily = isFinalHB
+      ? "'Dancing Script', 'Quicksand', cursive"
+      : "'Quicksand', 'Nunito', sans-serif";
 
-    // Tự động co fontSize nếu câu dài để không bao giờ bị cắt mất chữ ở hai bên mép
+    textCtx.font = `700 ${fontSize}px ${fontFamily}`;
+
     let maxLineW = 0;
     lines.forEach((rawLine) => {
       const w = textCtx.measureText(rawLine.trim()).width;
       if (w > maxLineW) maxLineW = w;
     });
-    if (maxLineW > cw * 0.88) {
-      fontSize = Math.floor(fontSize * ((cw * 0.88) / maxLineW));
+    const maxAllowedW = isFinalHB ? cw * 0.72 : cw * 0.88;
+    if (maxLineW > maxAllowedW) {
+      fontSize = Math.floor(fontSize * (maxAllowedW / maxLineW));
     }
 
-    const fontStr = `700 ${fontSize}px 'Quicksand', 'Nunito', sans-serif`;
+    const fontStr = `700 ${fontSize}px ${fontFamily}`;
     textCtx.font = fontStr;
     textCtx.textAlign = "left";
     textCtx.textBaseline = "middle";
 
-    const lineHeight = fontSize * 1.48;
+    const lineHeight = fontSize * 1.45;
     const startY = ch / 2 - ((lines.length - 1) * lineHeight) / 2;
 
-    // Thu thập danh sách tất cả từng chữ cái kèm tọa độ (x, y) để hạt vẽ lần lượt từng chữ
     const charList = [];
     lines.forEach((rawLine, lineIdx) => {
       const lineStr = rawLine.trim();
@@ -232,12 +300,11 @@ export function createBirthdayCakeScene({
     });
 
     const totalChars = Math.max(1, charList.length);
-    const charPixels = [];
+    const charPixels = []; // [x, y, orderVal, r, g, b]
 
-    // Vẽ từng chữ cái một và quét bước 2px để lấy mẫu dày và sắc nét
     charList.forEach((item, cIdx) => {
       textCtx.clearRect(0, 0, cw, ch);
-      textCtx.fillStyle = "#ffffff";
+      textCtx.fillStyle = isFinalHB ? "#c9184a" : "#c81343";
       textCtx.font = fontStr;
       textCtx.textAlign = "left";
       textCtx.textBaseline = "middle";
@@ -248,25 +315,62 @@ export function createBirthdayCakeScene({
 
       for (let y = 0; y < ch; y += 2) {
         for (let x = 0; x < cw; x += 2) {
-          if (imgData[(y * cw + x) * 4 + 3] > 95) {
-            charPixels.push(x, y, orderVal);
+          const p = (y * cw + x) * 4;
+          if (imgData[p + 3] > 95) {
+            charPixels.push(x, y, orderVal, imgData[p] / 255, imgData[p + 1] / 255, imgData[p + 2] / 255);
           }
         }
       }
     });
 
+    // Nếu là câu cuối "Happy Birthday" -> vẽ thêm hoa, lá xanh và 2 chú chim nhỏ xung quanh
+    if (isFinalHB) {
+      textCtx.clearRect(0, 0, cw, ch);
+      // Lá xanh trang trí 2 bên & phía dưới
+      drawLeaf(textCtx, cw * 0.14, ch * 0.56, -0.6, 56, "#43a047");
+      drawLeaf(textCtx, cw * 0.17, ch * 0.65, 0.3, 48, "#66bb6a");
+      drawLeaf(textCtx, cw * 0.86, ch * 0.56, -2.5, 56, "#43a047");
+      drawLeaf(textCtx, cw * 0.83, ch * 0.65, 2.8, 48, "#66bb6a");
+      drawLeaf(textCtx, cw * 0.36, ch * 0.80, -0.35, 50, "#5eb866");
+      drawLeaf(textCtx, cw * 0.64, ch * 0.80, -2.75, 50, "#5eb866");
+
+      // Hoa hồng phấn & nhụy vàng rực rỡ
+      drawFlower(textCtx, cw * 0.13, ch * 0.50, 34, "#ff758f", "#ffcc33");
+      drawFlower(textCtx, cw * 0.19, ch * 0.72, 26, "#ff9ebb", "#ffd166");
+      drawFlower(textCtx, cw * 0.87, ch * 0.50, 34, "#ff758f", "#ffcc33");
+      drawFlower(textCtx, cw * 0.81, ch * 0.72, 26, "#ff9ebb", "#ffd166");
+      drawFlower(textCtx, cw * 0.50, ch * 0.83, 28, "#ff6b8b", "#ffcc33");
+      drawFlower(textCtx, cw * 0.30, ch * 0.22, 22, "#ffb6c1", "#ffcc33");
+      drawFlower(textCtx, cw * 0.70, ch * 0.22, 22, "#ffb6c1", "#ffcc33");
+
+      // 2 chú chim nhỏ bay đối diện ở hai góc trên
+      drawBird(textCtx, cw * 0.18, ch * 0.22, 1.15, true);
+      drawBird(textCtx, cw * 0.82, ch * 0.22, 1.15, false);
+
+      const decoData = textCtx.getImageData(0, 0, cw, ch).data;
+      for (let y = 0; y < ch; y += 2) {
+        for (let x = 0; x < cw; x += 2) {
+          const p = (y * cw + x) * 4;
+          if (decoData[p + 3] > 95) {
+            charPixels.push(x, y, 0.82 + Math.random() * 0.18, decoData[p] / 255, decoData[p + 1] / 255, decoData[p + 2] / 255);
+          }
+        }
+      }
+    }
+
     const visibleWidth =
       2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-    const worldW = Math.min(11.0, visibleWidth * 0.94);
+    const worldW = isFinalHB
+      ? Math.min(12.2, visibleWidth * 0.96)
+      : Math.min(11.0, visibleWidth * 0.94);
     const worldH = worldW * (ch / cw);
-    const centerY = 1.1;
+    const centerY = isFinalHB ? 1.2 : 1.1;
 
-    // Phân bổ đều các hạt lên toàn bộ pixel chữ (tránh bị rỗng nét khi random)
-    const pixCount = charPixels.length / 3;
+    const pixCount = charPixels.length / 6;
     const stride = pixCount > 0 ? Math.max(1, Math.floor(pixCount / totalParticles)) : 1;
     for (let i = 0; i < totalParticles; i++) {
       if (pixCount > 0) {
-        const pIdx = ((i * stride + Math.floor((i * 7) % stride)) % pixCount) * 3;
+        const pIdx = ((i * stride + Math.floor((i * 7) % stride)) % pixCount) * 6;
         const px = charPixels[pIdx];
         const py = charPixels[pIdx + 1];
         const cOrder = charPixels[pIdx + 2];
@@ -275,7 +379,13 @@ export function createBirthdayCakeScene({
         textTargets[i * 3 + 1] = centerY + (0.5 - py / ch) * worldH + (Math.random() - 0.5) * 0.012;
         textTargets[i * 3 + 2] = (Math.random() - 0.5) * 0.04;
         wordOrders[i] = cOrder;
+        textColors[i * 3] = charPixels[pIdx + 3];
+        textColors[i * 3 + 1] = charPixels[pIdx + 4];
+        textColors[i * 3 + 2] = charPixels[pIdx + 5];
       }
+    }
+    if (cakeGeo.attributes.aTextColor) {
+      cakeGeo.attributes.aTextColor.needsUpdate = true;
     }
     if (cakeGeo.attributes.aTextTarget) {
       cakeGeo.attributes.aTextTarget.needsUpdate = true;
@@ -289,6 +399,7 @@ export function createBirthdayCakeScene({
   cakeGeo.setAttribute("position", new THREE.Float32BufferAttribute(targets, 3));
   cakeGeo.setAttribute("aStart", new THREE.Float32BufferAttribute(starts, 3));
   cakeGeo.setAttribute("aTextTarget", new THREE.BufferAttribute(textTargets, 3));
+  cakeGeo.setAttribute("aTextColor", new THREE.BufferAttribute(textColors, 3));
   cakeGeo.setAttribute("aWordOrder", new THREE.BufferAttribute(wordOrders, 1));
   cakeGeo.setAttribute("aColor", new THREE.Float32BufferAttribute(colors, 3));
   cakeGeo.setAttribute("aSize", new THREE.Float32BufferAttribute(sizes, 1));
@@ -310,6 +421,7 @@ export function createBirthdayCakeScene({
     vertexShader: `
       attribute vec3 aStart;
       attribute vec3 aTextTarget;
+      attribute vec3 aTextColor;
       attribute float aWordOrder;
       attribute vec3 aColor;
       attribute float aSize;
@@ -404,11 +516,9 @@ export function createBirthdayCakeScene({
 
             pos = arcPos;
 
-            vec3 textColorA = vec3(0.72, 0.06, 0.25);
-            vec3 textColorB = vec3(0.86, 0.14, 0.34);
-            vec3 textCol = mix(textColorA, textColorB, fract(aRandom * 11.3));
+            vec3 textCol = aTextColor;
             if (fract(aRandom * 37.0) > 0.96) {
-              textCol = vec3(1.0, 0.92, 0.95);
+              textCol = mix(textCol, vec3(1.0, 0.95, 0.97), 0.7);
             }
             vColor = mix(vColor, textCol, mEase);
             alpha = 1.0;

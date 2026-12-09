@@ -101,18 +101,6 @@ const bokehController = initBokeh(bokehCanvas, {
   }
 });
 
-initAirplaneFlyby(planeCanvas, {
-  planeUrl: "./images/airplane-bunny.png",
-  photos: [
-    "./images/fly-1.jpg",
-    "./images/fly-2.jpg",
-    "./images/fly-3.jpg",
-    "./images/pilot-banner.jpg",
-    "./images/pin-cover.jpg"
-  ],
-  isEnabled: () => isOnCake
-});
-
 // 2. Khởi tạo bộ tổng hợp âm thanh Blink Blink + phụ đề lời bài hát
 const soundEngine = new BlinkSoundEngine(
   (enabled) => {
@@ -171,12 +159,19 @@ const resolvedPhotos = (USER_CONFIG.polaroidPhotos || []).map((p, idx) => ({
   caption: p.caption || ""
 }));
 
+initAirplaneFlyby(planeCanvas, {
+  planeUrl: "./images/airplane-bunny.png",
+  photos: resolvedPhotos.map((p) => p.src),
+  isEnabled: () => isOnCake
+});
+
 function returnToCakeFromGallery() {
   clearTimeout(galleryBurstTimer);
   clearTimeout(galleryConvergeTimer);
   clearTimeout(treeTransitionTimer);
+  isTransitioningToTree = false;
   burstStageEl.innerHTML = "";
-  flipbookStageEl.classList.remove("visible");
+  flipbookStageEl.classList.remove("visible", "transition-out");
   memoryTreeContainerEl.classList.remove("visible");
   galleryFooterEl.classList.remove("corner");
   memoryTreeScene.stop();
@@ -217,7 +212,8 @@ function buildFlipBook() {
       caption: p.caption || "",
       pageNum: idx + 1,
       totalPhotos: photos.length
-    }))
+    })),
+    { type: "transition" }
   ];
 
   totalBookSheets = sheets.length;
@@ -238,6 +234,21 @@ function buildFlipBook() {
           <div class="book-cover-hint">Chạm để lật trang ›</div>
         </div>
       `;
+    } else if (data.type === "transition") {
+      front.className = "sheet-face book-transition-face";
+      front.innerHTML = `
+        <div class="book-transition-title">Khu vườn kỷ niệm</div>
+        <div class="book-transition-sub">Vẫn còn một điều bất ngờ nhỏ đang chờ Bé Bi ở phía sau...</div>
+        <button type="button" class="pill-btn book-next-tree-btn">Đi tiếp →</button>
+      `;
+      const nextBtn = front.querySelector(".book-next-tree-btn");
+      const triggerNext = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        transitionBookToTree();
+      };
+      nextBtn.addEventListener("pointerup", triggerNext);
+      nextBtn.addEventListener("click", triggerNext);
     } else {
       front.className = "sheet-face";
       front.innerHTML = `
@@ -261,10 +272,13 @@ function buildFlipBook() {
     sheet.appendChild(back);
 
     // Nếu bấm vào trang đã lật (bên trái) -> lật ngược lại; bấm trang chưa lật (bên phải) -> lật tới
+    // Riêng trang chuyển tiếp cuối cùng bấm vào đâu trên trang cũng chuyển cảnh sang cây 3D
     sheet.addEventListener("click", () => {
       if (bookJustSwiped) return;
       if (sheet.classList.contains("flipped")) {
         goToBookPage(currentBookPage - 1);
+      } else if (data.type === "transition") {
+        transitionBookToTree();
       } else if (currentBookPage < totalBookSheets - 1) {
         goToBookPage(currentBookPage + 1);
       }
@@ -276,24 +290,35 @@ function buildFlipBook() {
   updateBookUI();
 }
 
+let isTransitioningToTree = false;
+
+function transitionBookToTree() {
+  if (isTransitioningToTree) return;
+  isTransitioningToTree = true;
+  clearTimeout(treeTransitionTimer);
+
+  soundEngine.playFountainSFX();
+  try {
+    bokehController.triggerSwirlVortex?.();
+  } catch (_) {}
+
+  flipbookStageEl.classList.add("transition-out");
+  flipbookStageEl.classList.remove("visible");
+
+  treeTransitionTimer = setTimeout(() => {
+    flipbookStageEl.classList.remove("transition-out");
+    galleryFooterEl.classList.add("corner");
+    memoryTreeContainerEl.classList.add("visible");
+    memoryTreeScene.startGrow();
+  }, 960);
+}
+
 function goToBookPage(targetPage) {
   const clamped = Math.max(0, Math.min(totalBookSheets - 1, targetPage));
   if (clamped === currentBookPage) return;
   currentBookPage = clamped;
   soundEngine.playClickBlink();
   updateBookUI();
-
-  // Khi lật đủ 8 trang ảnh (đến trang cuối cùng) -> mượt mà chuyển sang cây 3D lớn dần
-  if (currentBookPage >= totalBookSheets - 1) {
-    clearTimeout(treeTransitionTimer);
-    treeTransitionTimer = setTimeout(() => {
-      flipbookStageEl.classList.remove("visible");
-      galleryFooterEl.classList.add("corner");
-      memoryTreeContainerEl.classList.add("visible");
-      soundEngine.playFountainSFX();
-      memoryTreeScene.startGrow();
-    }, 1800);
-  }
 }
 
 function updateBookUI() {
@@ -305,9 +330,14 @@ function updateBookUI() {
 
   const sheets = book3dEl.querySelectorAll(".book-sheet");
   sheets.forEach((sheet, idx) => {
+    sheet.classList.remove("is-current");
     if (idx < currentBookPage) {
       sheet.classList.add("flipped");
       sheet.style.zIndex = String(idx + 1);
+    } else if (idx === currentBookPage) {
+      sheet.classList.remove("flipped");
+      sheet.classList.add("is-current");
+      sheet.style.zIndex = String(sheets.length + 20);
     } else {
       sheet.classList.remove("flipped");
       sheet.style.zIndex = String(sheets.length - idx);
@@ -352,7 +382,8 @@ function openGallery() {
 
   threeContainer.classList.add("hidden");
   mainTitleEl.classList.remove("dimmed");
-  flipbookStageEl.classList.remove("visible");
+  isTransitioningToTree = false;
+  flipbookStageEl.classList.remove("visible", "transition-out");
   memoryTreeContainerEl.classList.remove("visible");
   galleryFooterEl.classList.remove("corner");
   memoryTreeScene.stop();
@@ -361,9 +392,10 @@ function openGallery() {
   currentBookPage = 0;
   updateBookUI();
 
-  // Giai đoạn 1: Tạo các tấm ảnh bung tỏa ra từ lõi dưới đáy
+  // Giai đoạn 1: Chọn ngẫu nhiên tối đa 8 ảnh bung tỏa ra từ lõi dưới đáy rồi hội tụ vào sách
   burstStageEl.innerHTML = "";
-  const photos = USER_CONFIG.polaroidPhotos || [];
+  const allPhotos = USER_CONFIG.polaroidPhotos || [];
+  const photos = allPhotos.slice(0, 8);
   const coreOffsetY = window.innerHeight * 0.36; // Tương ứng vị trí lõi dưới đáy (~84% màn hình)
   const cards = [];
 

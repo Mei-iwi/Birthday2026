@@ -633,6 +633,41 @@ body.is-locked .hint-text {
   transform: scale(1);
   pointer-events: auto;
 }
+.flipbook-stage.transition-out {
+  opacity: 0;
+  transform: scale(0.06) rotateZ(540deg) rotateY(240deg);
+  filter: blur(4px);
+  transition: opacity 0.95s ease, transform 0.95s cubic-bezier(0.55, 0.05, 0.68, 0.53), filter 0.95s ease;
+  pointer-events: none;
+}
+
+/* Trang chuyển tiếp cuối sách */
+.book-transition-face {
+  background: linear-gradient(155deg, #fff5f8 0%, #ffdce8 100%);
+  text-align: center;
+  gap: 14px;
+}
+.book-transition-title {
+  font-family: 'Dancing Script', 'Quicksand', cursive;
+  font-size: clamp(1.65rem, 4.5vw, 2.15rem);
+  font-weight: 700;
+  color: #c9184a;
+}
+.book-transition-sub {
+  font-size: clamp(0.84rem, 2.5vw, 0.96rem);
+  font-weight: 600;
+  color: #6b4250;
+  line-height: 1.5;
+  padding: 0 8px;
+}
+.book-next-tree-btn {
+  position: relative;
+  z-index: 20;
+  margin-top: 6px;
+  padding: 10px 26px;
+  font-size: 0.95rem;
+  pointer-events: auto;
+}
 
 .book-3d {
   position: relative;
@@ -690,8 +725,12 @@ body.is-locked .hint-text {
   cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><path d='M14 23.5 C14 23.5 5 17.5 5 10.8 C5 7.6 7.5 5.2 10.5 5.2 C12.4 5.2 13.5 6.2 14 7.3 C14.5 6.2 15.6 5.2 17.5 5.2 C20.5 5.2 23 7.6 23 10.8 C23 17.5 14 23.5 14 23.5 Z' fill='%23e63956' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/></svg>") 14 14, pointer;
 }
 
+.book-sheet.is-current {
+  transform: translateZ(8px);
+}
+
 .book-sheet.flipped {
-  transform: rotateY(-174deg);
+  transform: rotateY(-174deg) translateZ(2px);
 }
 
 .sheet-face {

@@ -1,5 +1,5 @@
 /* =========================================================================
-   CẤU HÌNH DỮ LIỆU THIỆP SINH NHẬT (DỄ DÀNG IMPORT VÀO REACT PROPS/CONTEXT)
+   CẤU HÌNH DỮ LIỆU THIỆP (DỄ DÀNG IMPORT VÀO REACT PROPS/CONTEXT)
    ========================================================================= */
 
 const BIRTH_DATE = "22/12/2005";
@@ -22,7 +22,7 @@ export const USER_CONFIG = {
   targetDate: TARGET_DATE,
   age: AGE,
 
-  // Đường dẫn file nhạc nền (đoạn clip 44.56s đã cắt sẵn đoạn cao trào)
+  // Đường dẫn file nhạc nền (đoạn clip 44.56s)
   bgmUrl: "./Shape_Of_My_Heart.mp3",
   bgmClimaxStart: 0,
 
@@ -39,38 +39,44 @@ export const USER_CONFIG = {
   ],
 
   // 1. Trình tự vẽ chữ bằng hạt 3D:
-  //    Ngày sinh & tuổi, tiếp theo là các cặp câu lục bát (6-8) và câu nhấn riêng
+  //    Ngày sinh & tuổi, các cặp câu lục bát (6-8), câu nhấn riêng và câu cuối Happy Birthday có hoa lá chim
   poeticLines: [
     `${BIRTH_DATE}\nSinh nhật tuổi ${AGE}`,
     "Nắng mai rọi sáng khung trời,\nĐất quay trở lại đúng nơi ban đầu.",
-    "Chúc bé thuận lợi về sau,\nTìm nơi xứng đáng, khởi đầu vững vàng.",
+    "Chúc em thuận lợi về sau,\nTìm nơi xứng đáng, khởi đầu vững vàng.",
     "Mai này công việc thênh thang,\nĐừng quên bên cạnh sẵn sàng đồng minh.",
-    "Ờm thì ...",
-    "Thành tâm thành ý thành tình,\nThành tri kỉ trước rồi mình thành đôi.",
-    "Nhé bé! 😘"
+    "Happy Birthday"
   ],
 
-  // Danh sách tên gọi thân thương và mẫu lời chúc ngẫu nhiên khi bấm vào đám mây
+  // Danh sách tên gọi thân thương & bộ câu chúc đám mây (không nhắc đến sinh nhật)
   cloudNames: ["Lan Anh", "Bé Bi", "Công chúa", "Công chúa nhỏ", "Em bé"],
   cloudWishTemplates: [
-    "Chúc mừng sinh nhật {name} nhé!",
-    "{name} tuổi mới thật nhiều niềm vui nha!",
-    "Mong mọi điều dịu dàng nhất đến với {name}!",
-    "Hôm nay {name} là rạng rỡ nhất!",
-    "Chúc {name} luôn mỉm cười thật tươi!",
-    "Sinh nhật thật ngọt ngào nhé {name}!"
+    "Mong mọi điều dịu dàng nhất luôn bên {name}!",
+    "{name} lúc nào cũng thật rạng rỡ và bình an nhé!",
+    "Hôm nay {name} là công chúa xinh đẹp nhất!",
+    "Chúc {name} luôn mỉm cười thật tươi mỗi ngày!",
+    "Cảm ơn {name} vì đã luôn thật đáng yêu như thế!",
+    "Mong {name} đi đâu cũng gặp toàn điều may mắn!",
+    "Thế giới trở nên ngọt ngào hơn từ khi có {name}!"
   ],
 
-  // 2. Danh sách ảnh kỷ niệm (dùng trong hiệu ứng bung ảnh, sách lật 3D & cây kỷ niệm 3D):
+  // 2. Danh sách ảnh kỷ niệm đa dạng (dùng trong sách lật 3D, cây kỷ niệm 3D & máy bay kéo ảnh)
   polaroidPhotos: [
-    { url: "./images/pin-cover.jpg", caption: "Tuổi mới rực rỡ", theme: 0 },
-    { url: "./images/pin-cover.jpg", caption: "Khoảnh khắc ngọt ngào", theme: 1 },
-    { url: "./images/pin-cover.jpg", caption: "Luôn mỉm cười nhé", theme: 2 },
-    { url: "./images/pin-cover.jpg", caption: "Điều ước nhiệm màu", theme: 3 },
-    { url: "./images/pin-cover.jpg", caption: "Ngày thật đặc biệt", theme: 4 },
-    { url: "./images/pin-cover.jpg", caption: "Kỷ niệm đáng nhớ", theme: 5 },
-    { url: "./images/pin-cover.jpg", caption: "Hạnh phúc trọn vẹn", theme: 6 },
-    { url: "./images/pin-cover.jpg", caption: "Mãi bên nhau nhé", theme: 7 }
+    { url: "./images/photos/IMG_20261208_210445.jpg", caption: "Tuổi mới rực rỡ" },
+    { url: "./images/photos/IMG_20261208_205908.jpg", caption: "Khoảnh khắc ngọt ngào" },
+    { url: "./images/photos/IMG_20261208_205725.jpg", caption: "Luôn mỉm cười nhé" },
+    { url: "./images/photos/IMG_20261208_205412.jpg", caption: "Điều ước nhiệm màu" },
+    { url: "./images/photos/IMG_20261206_215056.jpg", caption: "Ngày thật đặc biệt" },
+    { url: "./images/photos/IMG_20261126_033335.jpg", caption: "Kỷ niệm đáng nhớ" },
+    { url: "./images/photos/IMG_20261119_121251.jpg", caption: "Hạnh phúc trọn vẹn" },
+    { url: "./images/photos/IMG_20261119_120516.jpg", caption: "Mãi bên nhau nhé" },
+    { url: "./images/photos/IMG_20260726_174929.jpg", caption: "Nắng mai dịu dàng" },
+    { url: "./images/photos/IMG_20260726_174620.jpg", caption: "Rạng ngời mỗi ngày" },
+    { url: "./images/photos/IMG_20260724_231056.jpg", caption: "Ánh mắt long lanh" },
+    { url: "./images/photos/IMG_20260724_231054.jpg", caption: "Thật nhiều niềm vui" },
+    { url: "./images/photos/IMG_20260724_231052.jpg", caption: "Bình an bên em" },
+    { url: "./images/photos/Screenshot_2026-08-27-18-17-07-461_com.facebook.orca-edit.jpg", caption: "Thương thật nhiều" },
+    { url: "./images/photos/Screenshot_2026-08-27-17-24-15-801_com.ss.android.ugc.trill-edit.jpg", caption: "Mãi đáng yêu nhé" }
   ]
 };
 
