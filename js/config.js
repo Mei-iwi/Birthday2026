@@ -41,9 +41,9 @@ export const USER_CONFIG = {
   // 1. Trình tự vẽ chữ bằng hạt 3D:
   //    Ngày sinh & tuổi, các cặp câu lục bát (6-8), câu nhấn riêng và câu cuối Happy Birthday có hoa lá chim
   poeticLines: [
-    `${BIRTH_DATE}\nSinh nhật tuổi ${AGE}`,
+    `${TARGET_DATE}\nSinh nhật tuổi ${AGE}`,
     "Nắng mai rọi sáng khung trời,\nĐất quay trở lại đúng nơi ban đầu.",
-    "Chúc em thuận lợi về sau,\nTìm nơi xứng đáng, khởi đầu vững vàng.",
+    "Chúc bé thuận lợi về sau,\nTìm nơi xứng đáng, khởi đầu vững vàng.",
     "Mai này công việc thênh thang,\nĐừng quên bên cạnh sẵn sàng đồng minh.",
     "Happy Birthday"
   ],
