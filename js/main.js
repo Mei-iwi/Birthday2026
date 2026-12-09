@@ -1,0 +1,554 @@
+import { USER_CONFIG } from "./config.js";
+import { createCutePastelArtwork } from "./artwork.js";
+import { BlinkSoundEngine } from "./soundEngine.js";
+import { initBokeh } from "./bokeh.js";
+import { createBirthdayCakeScene } from "./cake3d.js";
+import { createMemoryTreeScene } from "./tree3d.js";
+import { initAirplaneFlyby } from "./airplane.js";
+
+/* =========================================================================
+   ĐIỂM KHỞI CHẠY CHÍNH - KẾT NỐI UI, ÂM THANH, BÁNH 3D, MODAL & POLAROID
+   ========================================================================= */
+
+const bokehCanvas = document.getElementById("bokeh-canvas");
+const planeCanvas = document.getElementById("plane-canvas");
+const galaxyBgEl = document.getElementById("galaxy-bg");
+const pinScreenEl = document.getElementById("pin-screen");
+const pinCardEl = document.getElementById("pin-card");
+const pinCoverImgEl = document.getElementById("pin-cover-img");
+const pinInputs = Array.from(document.querySelectorAll(".pin-box"));
+const pinKeypadEl = document.getElementById("pin-keypad");
+const pinErrorEl = document.getElementById("pin-error");
+
+const threeContainer = document.getElementById("three-container");
+const mainTitleEl = document.getElementById("main-title");
+const hintEl = document.getElementById("hint-text");
+
+const soundToggleBtn = document.getElementById("sound-toggle");
+const iconSoundOn = document.getElementById("icon-sound-on");
+const iconSoundOff = document.getElementById("icon-sound-off");
+
+const gallerySection = document.getElementById("gallery-section");
+const burstStageEl = document.getElementById("burst-stage");
+const flipbookStageEl = document.getElementById("flipbook-stage");
+const book3dEl = document.getElementById("book-3d");
+const memoryTreeContainerEl = document.getElementById("memory-tree-container");
+const galleryFooterEl = document.querySelector(".gallery-footer");
+const btnBackCake = document.getElementById("btn-back-cake");
+
+const lightboxOverlay = document.getElementById("lightbox-overlay");
+const lightboxImg = document.getElementById("lightbox-img");
+const lightboxCaption = document.getElementById("lightbox-caption");
+const lyricSubtitleEl = document.getElementById("lyric-subtitle");
+
+// 1. Khởi tạo nền dãy ngân hà / mây trôi & Bokeh + lời chúc đám mây (chỉ hiện khi ở bánh kem)
+let isOnCake = false;
+
+function clearCloudWishes() {
+  document.querySelectorAll(".cloud-wish-bubble").forEach((el) => el.remove());
+}
+
+function showCloudWish(x, y, withSound = true) {
+  if (!isOnCake) return;
+  const names = USER_CONFIG.cloudNames || ["Lan Anh"];
+  const templates = USER_CONFIG.cloudWishTemplates || ["Chúc mừng sinh nhật {name}!"];
+  const randomName = names[Math.floor(Math.random() * names.length)];
+  const randomTpl = templates[Math.floor(Math.random() * templates.length)];
+  const text = randomTpl.replace("{name}", randomName);
+
+  const bubble = document.createElement("div");
+  bubble.className = "cloud-wish-bubble";
+  bubble.textContent = text;
+
+  const padX = Math.min(window.innerWidth * 0.44, 210);
+  const safeX = Math.max(padX, Math.min(window.innerWidth - padX, x));
+  const safeY = Math.max(70, Math.min(window.innerHeight - 90, y));
+  bubble.style.left = `${safeX}px`;
+  bubble.style.top = `${safeY}px`;
+
+  document.body.appendChild(bubble);
+  if (withSound) soundEngine.playClickBlink();
+  setTimeout(() => bubble.remove(), 2650);
+}
+
+let pinRevealed = false;
+
+const bokehController = initBokeh(bokehCanvas, {
+  initialMode: "galaxy",
+  onStarClick: (sx, sy) => {
+    if (pinRevealed || pinUnlocked) return;
+    pinRevealed = true;
+    audioUnlocked = true;
+    soundEngine.enable();
+    soundEngine.playFountainSFX();
+
+    // Đặt vị trí xuất phát 3D của bảng PIN trùng với vì sao vừa bấm
+    const dx = sx - window.innerWidth / 2;
+    const dy = sy - window.innerHeight / 2;
+    pinCardEl.style.setProperty("--star-dx", `${dx}px`);
+    pinCardEl.style.setProperty("--star-dy", `${dy}px`);
+
+    // Đợi vì sao phóng to & bay vào giữa ~360ms rồi bung bảng PIN ra mượt mà
+    setTimeout(() => {
+      pinScreenEl.classList.remove("hidden");
+    }, 360);
+  },
+  onCloudClick: (x, y) => {
+    showCloudWish(x, y, true);
+  },
+  onAutoCloudWish: (x, y) => {
+    showCloudWish(x, y, false);
+  }
+});
+
+initAirplaneFlyby(planeCanvas, {
+  planeUrl: "./images/airplane-bunny.png",
+  photos: [
+    "./images/fly-1.jpg",
+    "./images/fly-2.jpg",
+    "./images/fly-3.jpg",
+    "./images/pilot-banner.jpg",
+    "./images/pin-cover.jpg"
+  ],
+  isEnabled: () => isOnCake
+});
+
+// 2. Khởi tạo bộ tổng hợp âm thanh Blink Blink + phụ đề lời bài hát
+const soundEngine = new BlinkSoundEngine(
+  (enabled) => {
+    if (enabled) {
+      soundToggleBtn.classList.add("active");
+      iconSoundOn.style.display = "block";
+      iconSoundOff.style.display = "none";
+    } else {
+      soundToggleBtn.classList.remove("active");
+      iconSoundOn.style.display = "none";
+      iconSoundOff.style.display = "block";
+      lyricSubtitleEl.classList.remove("visible");
+    }
+  },
+  (line) => {
+    if (line) {
+      lyricSubtitleEl.textContent = line;
+      lyricSubtitleEl.classList.add("visible");
+    } else {
+      lyricSubtitleEl.classList.remove("visible");
+    }
+  }
+);
+
+let audioUnlocked = false;
+function unlockAudioOnFirstGesture() {
+  if (!audioUnlocked) {
+    audioUnlocked = true;
+    soundEngine.enable();
+  } else {
+    soundEngine.unlockMedia();
+    if (soundEngine.ctx && soundEngine.ctx.state === "suspended") {
+      soundEngine.ctx.resume();
+    }
+  }
+}
+window.addEventListener("pointerdown", unlockAudioOnFirstGesture, { passive: true });
+window.addEventListener("click", unlockAudioOnFirstGesture, { passive: true });
+window.addEventListener("keydown", unlockAudioOnFirstGesture, { passive: true });
+
+soundToggleBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  audioUnlocked = true;
+  soundEngine.toggle();
+});
+
+// 3. Quyển sách 3D hiệu ứng lật trang, cây kỷ niệm 3D & hiệu ứng bung ảnh
+let galleryBurstTimer = null;
+let galleryConvergeTimer = null;
+let treeTransitionTimer = null;
+let currentBookPage = 0;
+let totalBookSheets = 0;
+
+const resolvedPhotos = (USER_CONFIG.polaroidPhotos || []).map((p, idx) => ({
+  src: p.url || createCutePastelArtwork(p.theme || idx),
+  caption: p.caption || ""
+}));
+
+function returnToCakeFromGallery() {
+  clearTimeout(galleryBurstTimer);
+  clearTimeout(galleryConvergeTimer);
+  clearTimeout(treeTransitionTimer);
+  burstStageEl.innerHTML = "";
+  flipbookStageEl.classList.remove("visible");
+  memoryTreeContainerEl.classList.remove("visible");
+  galleryFooterEl.classList.remove("corner");
+  memoryTreeScene.stop();
+  soundEngine.playClickBlink();
+  gallerySection.classList.remove("active");
+  cakeScene.startAssemble();
+}
+
+const lightboxCardEl = document.getElementById("lightbox-card");
+
+const memoryTreeScene = createMemoryTreeScene({
+  container: memoryTreeContainerEl,
+  photos: resolvedPhotos,
+  onPhotoClick: (src, caption, clientX, clientY) => {
+    soundEngine.playClickBlink();
+    const dx = (clientX ?? window.innerWidth / 2) - window.innerWidth / 2;
+    const dy = (clientY ?? window.innerHeight / 2) - window.innerHeight / 2;
+    lightboxCardEl.style.setProperty("--spot-dx", `${dx}px`);
+    lightboxCardEl.style.setProperty("--spot-dy", `${dy}px`);
+
+    lightboxImg.src = src;
+    lightboxCaption.textContent = caption;
+    lightboxOverlay.classList.remove("active");
+    void lightboxOverlay.offsetWidth;
+    lightboxOverlay.classList.add("active");
+  }
+});
+
+function buildFlipBook() {
+  book3dEl.innerHTML = "";
+  const photos = USER_CONFIG.polaroidPhotos || [];
+  // Trang 0: Bìa sách + các trang ảnh + trang cuối
+  const sheets = [
+    { type: "cover" },
+    ...photos.map((p, idx) => ({
+      type: "photo",
+      src: p.url || createCutePastelArtwork(p.theme || idx),
+      caption: p.caption || "",
+      pageNum: idx + 1,
+      totalPhotos: photos.length
+    }))
+  ];
+
+  totalBookSheets = sheets.length;
+  currentBookPage = 0;
+
+  sheets.forEach((data, idx) => {
+    const sheet = document.createElement("div");
+    sheet.className = "book-sheet";
+    sheet.style.zIndex = String(sheets.length - idx);
+
+    const front = document.createElement("div");
+    if (data.type === "cover") {
+      front.className = "sheet-face book-cover-face";
+      front.innerHTML = `
+        <div class="book-cover-frame">
+          <div class="book-cover-title">Happy Birthday<br />Bé Bi</div>
+          <div class="book-cover-sub">22 / 12 / 2005 — 21 tuổi</div>
+          <div class="book-cover-hint">Chạm để lật trang ›</div>
+        </div>
+      `;
+    } else {
+      front.className = "sheet-face";
+      front.innerHTML = `
+        <div class="book-photo-wrap">
+          <img src="${data.src}" alt="${data.caption}" />
+        </div>
+        <div class="book-photo-caption">${data.caption}</div>
+        <div class="book-page-num">${data.pageNum} / ${data.totalPhotos}</div>
+      `;
+    }
+
+    const back = document.createElement("div");
+    back.className = "sheet-face sheet-back";
+    back.innerHTML = `
+      <div class="sheet-back-pattern">
+        ${data.type === "cover" ? "Kỷ niệm ngọt ngào ✨" : `Trang ${idx} ♥`}
+      </div>
+    `;
+
+    sheet.appendChild(front);
+    sheet.appendChild(back);
+
+    // Nếu bấm vào trang đã lật (bên trái) -> lật ngược lại; bấm trang chưa lật (bên phải) -> lật tới
+    sheet.addEventListener("click", () => {
+      if (bookJustSwiped) return;
+      if (sheet.classList.contains("flipped")) {
+        goToBookPage(currentBookPage - 1);
+      } else if (currentBookPage < totalBookSheets - 1) {
+        goToBookPage(currentBookPage + 1);
+      }
+    });
+
+    book3dEl.appendChild(sheet);
+  });
+
+  updateBookUI();
+}
+
+function goToBookPage(targetPage) {
+  const clamped = Math.max(0, Math.min(totalBookSheets - 1, targetPage));
+  if (clamped === currentBookPage) return;
+  currentBookPage = clamped;
+  soundEngine.playClickBlink();
+  updateBookUI();
+
+  // Khi lật đủ 8 trang ảnh (đến trang cuối cùng) -> mượt mà chuyển sang cây 3D lớn dần
+  if (currentBookPage >= totalBookSheets - 1) {
+    clearTimeout(treeTransitionTimer);
+    treeTransitionTimer = setTimeout(() => {
+      flipbookStageEl.classList.remove("visible");
+      galleryFooterEl.classList.add("corner");
+      memoryTreeContainerEl.classList.add("visible");
+      soundEngine.playFountainSFX();
+      memoryTreeScene.startGrow();
+    }, 1800);
+  }
+}
+
+function updateBookUI() {
+  if (currentBookPage > 0) {
+    book3dEl.classList.add("is-open");
+  } else {
+    book3dEl.classList.remove("is-open");
+  }
+
+  const sheets = book3dEl.querySelectorAll(".book-sheet");
+  sheets.forEach((sheet, idx) => {
+    if (idx < currentBookPage) {
+      sheet.classList.add("flipped");
+      sheet.style.zIndex = String(idx + 1);
+    } else {
+      sheet.classList.remove("flipped");
+      sheet.style.zIndex = String(sheets.length - idx);
+    }
+  });
+}
+
+// Hỗ trợ lướt ngang bằng cả chuột (PC) lẫn cảm ứng (Mobile) để lật phải / lật ngược
+let bookSwipeStartX = null;
+let bookJustSwiped = false;
+
+book3dEl.addEventListener("pointerdown", (e) => {
+  bookSwipeStartX = e.clientX;
+  bookJustSwiped = false;
+});
+
+window.addEventListener("pointerup", (e) => {
+  if (bookSwipeStartX === null) return;
+  const dx = e.clientX - bookSwipeStartX;
+  bookSwipeStartX = null;
+
+  if (Math.abs(dx) > 32) {
+    bookJustSwiped = true;
+    setTimeout(() => {
+      bookJustSwiped = false;
+    }, 60);
+
+    if (dx < 0) {
+      // Lướt sang trái -> lật sang trang sau
+      goToBookPage(currentBookPage + 1);
+    } else {
+      // Lướt sang phải -> lật ngược lại trang trước
+      goToBookPage(currentBookPage - 1);
+    }
+  }
+});
+
+function openGallery() {
+  clearTimeout(galleryBurstTimer);
+  clearTimeout(galleryConvergeTimer);
+  clearTimeout(treeTransitionTimer);
+
+  threeContainer.classList.add("hidden");
+  mainTitleEl.classList.remove("dimmed");
+  flipbookStageEl.classList.remove("visible");
+  memoryTreeContainerEl.classList.remove("visible");
+  galleryFooterEl.classList.remove("corner");
+  memoryTreeScene.stop();
+  gallerySection.classList.add("active");
+
+  currentBookPage = 0;
+  updateBookUI();
+
+  // Giai đoạn 1: Tạo các tấm ảnh bung tỏa ra từ lõi dưới đáy
+  burstStageEl.innerHTML = "";
+  const photos = USER_CONFIG.polaroidPhotos || [];
+  const coreOffsetY = window.innerHeight * 0.36; // Tương ứng vị trí lõi dưới đáy (~84% màn hình)
+  const cards = [];
+
+  photos.forEach((item, idx) => {
+    const imgSrc = item.url || createCutePastelArtwork(item.theme || idx);
+    const card = document.createElement("div");
+    card.className = "burst-card";
+    card.innerHTML = `
+      <img src="${imgSrc}" alt="${item.caption || "Kỷ niệm"}" />
+      <div class="burst-card-caption">${item.caption || ""}</div>
+    `;
+    card.style.opacity = "0";
+    card.style.transform = `translate(-50%, -50%) translate(0px, ${coreOffsetY}px) scale(0.08)`;
+    burstStageEl.appendChild(card);
+    cards.push(card);
+  });
+
+  void burstStageEl.offsetWidth;
+  soundEngine.playFountainSFX();
+
+  // Bung tỏa hình quạt quanh tâm màn hình
+  const radiusX = Math.min(window.innerWidth * 0.34, 290);
+  const radiusY = Math.min(window.innerHeight * 0.22, 160);
+
+  requestAnimationFrame(() => {
+    cards.forEach((card, idx) => {
+      const ang = (idx / cards.length) * Math.PI * 2 - Math.PI / 2;
+      const tx = Math.cos(ang) * radiusX;
+      const ty = Math.sin(ang) * radiusY - 20;
+      const rot = (idx % 2 === 0 ? 1 : -1) * (6 + (idx % 3) * 4);
+      const delay = idx * 45;
+
+      card.style.transition = `transform 0.85s cubic-bezier(0.22, 1.15, 0.36, 1) ${delay}ms, opacity 0.45s ease ${delay}ms`;
+      card.style.opacity = "1";
+      card.style.transform = `translate(-50%, -50%) translate(${tx}px, ${ty}px) scale(1) rotate(${rot}deg)`;
+    });
+  });
+
+  // Giai đoạn 2: Sau khi bung ra (~1.15s), các ảnh xoay và hội tụ lại thành các trang vào quyển sách 3D
+  galleryBurstTimer = setTimeout(() => {
+    soundEngine.playClickBlink();
+    cards.forEach((card, idx) => {
+      const delay = idx * 35;
+      card.style.transition = `transform 0.75s cubic-bezier(0.65, 0, 0.35, 1) ${delay}ms, opacity 0.55s ease ${delay + 200}ms`;
+      card.style.transform = `translate(-50%, -50%) translate(0px, -20px) scale(1.1) rotateY(-25deg)`;
+      card.style.opacity = "0";
+    });
+
+    galleryConvergeTimer = setTimeout(() => {
+      burstStageEl.innerHTML = "";
+      flipbookStageEl.classList.add("visible");
+    }, 550);
+  }, 1150);
+}
+
+lightboxOverlay.addEventListener("click", () => {
+  soundEngine.playClickBlink();
+  lightboxOverlay.classList.remove("active");
+});
+
+buildFlipBook();
+
+// 4. Khởi tạo Bánh kem 3D (chờ mở khóa PIN 221205 mới bắt đầu tụ hạt)
+const cakeScene = createBirthdayCakeScene({
+  container: threeContainer,
+  poeticLines: USER_CONFIG.poeticLines,
+  autoStart: false,
+  onAssembleStart: () => {
+    isOnCake = true;
+    soundEngine.setMode("cake");
+    threeContainer.classList.remove("hidden");
+    mainTitleEl.classList.remove("dimmed", "hidden");
+    hintEl.classList.remove("hidden");
+    hintEl.classList.add("visible");
+    soundEngine.playAssembleSFX();
+  },
+  onBlowOut: () => {
+    isOnCake = false;
+    clearCloudWishes();
+    mainTitleEl.classList.add("hidden");
+    hintEl.classList.remove("visible");
+    hintEl.classList.add("hidden");
+    soundEngine.playBlowSFX();
+    soundEngine.setMode("climax");
+  },
+  onFountainStart: () => {
+    soundEngine.playFountainSFX();
+  },
+  onVerseChange: (idx) => {
+    if (idx > 0) soundEngine.playFountainSFX();
+  },
+  onFountainEnded: () => {
+    openGallery();
+  }
+});
+
+btnBackCake.addEventListener("click", returnToCakeFromGallery);
+
+// 5. Logic nhập mã PIN 6 ô (2 2 1 2 0 5) bằng bàn phím số trên màn hình + bàn phím cứng
+pinCoverImgEl.src = USER_CONFIG.pinImageUrl || createCutePastelArtwork(0);
+let pinDigits = [];
+let pinUnlocked = false;
+
+function syncPinBoxes() {
+  pinInputs.forEach((box, idx) => {
+    const val = pinDigits[idx] ?? "";
+    box.value = val !== "" ? "♥" : "";
+    if (val !== "") box.classList.add("filled");
+    else box.classList.remove("filled");
+  });
+}
+
+function unlockApp() {
+  if (pinUnlocked) return;
+  pinUnlocked = true;
+  audioUnlocked = true;
+  soundEngine.enable();
+  soundEngine.playClickBlink();
+
+  pinScreenEl.classList.add("hidden");
+  galaxyBgEl.classList.add("hidden");
+  document.body.classList.remove("is-locked");
+  bokehController.setMode("sky");
+
+  setTimeout(() => {
+    pinScreenEl.style.display = "none";
+    cakeScene.startAssemble();
+  }, 450);
+}
+
+function checkPinCode() {
+  if (pinDigits.length < pinInputs.length) return;
+  const entered = pinDigits.join("");
+
+  if (entered === USER_CONFIG.pinCode) {
+    pinErrorEl.textContent = "";
+    unlockApp();
+  } else {
+    pinErrorEl.textContent = "Mã PIN chưa đúng, thử lại nhé!";
+    pinCardEl.classList.remove("shake");
+    void pinCardEl.offsetWidth;
+    pinCardEl.classList.add("shake");
+    setTimeout(() => {
+      pinDigits = [];
+      syncPinBoxes();
+    }, 380);
+  }
+}
+
+function handlePinKey(key) {
+  if (pinUnlocked) return;
+  pinErrorEl.textContent = "";
+
+  if (key === "clear") {
+    pinDigits = [];
+    syncPinBoxes();
+    return;
+  }
+  if (key === "back") {
+    pinDigits.pop();
+    syncPinBoxes();
+    return;
+  }
+  if (/^\d$/.test(key) && pinDigits.length < pinInputs.length) {
+    pinDigits.push(key);
+    syncPinBoxes();
+    if (pinDigits.length === pinInputs.length) {
+      checkPinCode();
+    }
+  }
+}
+
+pinKeypadEl.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pin-key");
+  if (!btn) return;
+  handlePinKey(btn.dataset.key);
+});
+
+window.addEventListener("keydown", (e) => {
+  if (!pinRevealed || pinUnlocked) return;
+  if (/^\d$/.test(e.key)) {
+    handlePinKey(e.key);
+  } else if (e.key === "Backspace") {
+    handlePinKey("back");
+  } else if (e.key === "Escape") {
+    handlePinKey("clear");
+  }
+});

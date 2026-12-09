@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Happy Birthday Bé Bi 3D</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ffeef2'/%3E%3Crect x='12' y='34' width='40' height='18' rx='5' fill='%23ffb6c1'/%3E%3Crect x='17' y='24' width='30' height='13' rx='4' fill='%23ff8fab'/%3E%3Cpath d='M12 38 Q18 43 24 38 T36 38 T48 38 L52 38 L52 34 L12 34 Z' fill='%23ffffff'/%3E%3Crect x='30' y='13' width='4' height='11' rx='1.5' fill='%237a99ac'/%3E%3Cpath d='M32 5 C35 9 35 12 32 13 C29 12 29 9 32 5 Z' fill='%23ffcc33'/%3E%3C/svg%3E" />
+
+  <!-- Google Fonts: Quicksand & Dancing Script cho tiêu đề Happy Birthday mềm mại -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Stylesheet tách riêng -->
+  <link rel="stylesheet" href="./styles/birthday.css" />
+
+  <!-- Three.js r128 qua CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body class="is-locked">
+
+  <!-- Nền dãy ngân hà đen kết hợp hồng khi nhập mã PIN -->
+  <div class="galaxy-bg" id="galaxy-bg"></div>
+
+  <!-- Lớp đốm sáng bokeh / mây trôi / vì sao ngân hà -->
+  <canvas id="bokeh-canvas"></canvas>
+
+  <!-- Màn hình nhập mã PIN 6 ô (ẩn cho tới khi chạm đúng vào một vì sao) -->
+  <div class="pin-screen hidden" id="pin-screen">
+    <div class="pin-card" id="pin-card">
+      <div class="pin-left">
+        <img id="pin-cover-img" src="" alt="Birthday Cover" />
+      </div>
+      <div class="pin-right">
+        <h2 class="pin-title">Happy Birthday Bé Bi!</h2>
+        <div class="pin-inputs" id="pin-inputs">
+          <input class="pin-box" type="text" readonly maxlength="1" aria-label="Số 1" />
+          <input class="pin-box" type="text" readonly maxlength="1" aria-label="Số 2" />
+          <input class="pin-box" type="text" readonly maxlength="1" aria-label="Số 3" />
+          <input class="pin-box" type="text" readonly maxlength="1" aria-label="Số 4" />
+          <input class="pin-box" type="text" readonly maxlength="1" aria-label="Số 5" />
+          <input class="pin-box" type="text" readonly maxlength="1" aria-label="Số 6" />
+        </div>
+        <div class="pin-keypad" id="pin-keypad">
+          <button type="button" class="pin-key" data-key="1">1</button>
+          <button type="button" class="pin-key" data-key="2">2</button>
+          <button type="button" class="pin-key" data-key="3">3</button>
+          <button type="button" class="pin-key" data-key="4">4</button>
+          <button type="button" class="pin-key" data-key="5">5</button>
+          <button type="button" class="pin-key" data-key="6">6</button>
+          <button type="button" class="pin-key" data-key="7">7</button>
+          <button type="button" class="pin-key" data-key="8">8</button>
+          <button type="button" class="pin-key" data-key="9">9</button>
+          <button type="button" class="pin-key pin-key-action" data-key="clear">Xóa</button>
+          <button type="button" class="pin-key" data-key="0">0</button>
+          <button type="button" class="pin-key pin-key-action" data-key="back">⌫</button>
+        </div>
+        <p class="pin-error" id="pin-error"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tiêu đề chính -->
+  <h1 class="main-title" id="main-title">Happy Birthday Bé Bi!</h1>
+
+  <!-- Nút bật/tắt âm thanh -->
+  <button class="sound-toggle" id="sound-toggle" aria-label="Bật hoặc tắt âm thanh" title="Âm thanh Blink Blink">
+    <svg id="icon-sound-on" viewBox="0 0 24 24" style="display:none;">
+      <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+    </svg>
+    <svg id="icon-sound-off" viewBox="0 0 24 24">
+      <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+    </svg>
+  </button>
+
+  <!-- Khung render Three.js -->
+  <div id="three-container"></div>
+
+  <!-- Canvas máy bay có người lái kéo ảnh & vẽ khói trái tim né bánh kem -->
+  <canvas id="plane-canvas"></canvas>
+
+  <!-- Hướng dẫn chạm -->
+  <div class="hint-text" id="hint-text">Chạm vào bánh để thổi nến.</div>
+
+  <!-- Khu vực bung ảnh -> hội tụ thành quyển sách lật 3D -->
+  <section class="gallery-section" id="gallery-section">
+    <!-- Giai đoạn 1: Các ảnh Polaroid bung ra từ lõi rồi hội tụ vào quyển sách -->
+    <div class="burst-stage" id="burst-stage"></div>
+
+    <!-- Giai đoạn 2: Quyển sách kỷ niệm 3D đặt nghiêng hiệu ứng lật trang -->
+    <div class="flipbook-stage" id="flipbook-stage">
+      <div class="book-3d" id="book-3d"></div>
+    </div>
+
+    <!-- Giai đoạn 3: Cây kỷ niệm 3D lớn dần kèm 8 ảnh treo trên cành -->
+    <div class="memory-tree-container" id="memory-tree-container"></div>
+
+    <div class="gallery-footer">
+      <button class="pill-btn" id="btn-back-cake">Bánh sinh nhật</button>
+    </div>
+  </section>
+
+  <!-- Phụ đề nhỏ lời bài hát chạy theo nhạc bên dưới lõi -->
+  <div class="lyric-subtitle" id="lyric-subtitle"></div>
+
+  <!-- Lightbox phóng to ảnh -->
+  <div class="lightbox-overlay" id="lightbox-overlay">
+    <div class="lightbox-card" id="lightbox-card">
+      <img id="lightbox-img" src="" alt="Kỷ niệm sinh nhật" />
+      <div class="lightbox-caption" id="lightbox-caption"></div>
+    </div>
+  </div>
+
+  <!-- Entry point ES Module -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
