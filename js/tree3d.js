@@ -429,18 +429,19 @@ export function createMemoryTreeScene({
 
     const orbSprite = new THREE.Sprite(orbSpriteMat);
     orbSprite.scale.set(0.86, 0.86, 1);
-    orbPivot.add(orbSprite);
-
-    // Hitbox bấm/chạm nhạy trên cả PC và Mobile
-    const hitSphere = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 12, 12),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
-    hitSphere.userData = {
+    orbSprite.userData = {
       type: "photo",
       src: photoItem.src,
       caption: photoItem.caption
     };
+    orbPivot.add(orbSprite);
+
+    // Hitbox trong suốt lớn hơn để bấm/chạm trên Mobile cực kỳ nhạy
+    const hitSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(0.65, 12, 12),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hitSphere.userData = orbSprite.userData;
     orbPivot.add(hitSphere);
 
     treeGroup.add(orbPivot);
@@ -531,18 +532,24 @@ export function createMemoryTreeScene({
     if (!isActive || !isDragging) return;
     isDragging = false;
     const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-    if (dist < 12) {
+    if (dist < 28) {
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNDC, camera);
 
-      const hits = raycaster.intersectObjects(photoOrbs.map((o) => o.hitMesh));
+      const targets = [];
+      photoOrbs.forEach((o) => targets.push(o.hitMesh, o.glow));
+      const hits = raycaster.intersectObjects(targets);
       if (hits.length > 0 && onPhotoClick) {
         const { src, caption } = hits[0].object.userData;
         onPhotoClick(src, caption, e.clientX, e.clientY);
       }
     }
+  }
+
+  function handlePointerCancel() {
+    isDragging = false;
   }
 
   function handleWheel(e) {
@@ -563,6 +570,7 @@ export function createMemoryTreeScene({
   container.addEventListener("wheel", handleWheel, { passive: false });
   window.addEventListener("pointermove", handlePointerMove);
   window.addEventListener("pointerup", handlePointerUp);
+  window.addEventListener("pointercancel", handlePointerCancel);
   window.addEventListener("resize", handleResize);
 
   let rafId = null;
@@ -641,6 +649,7 @@ export function createMemoryTreeScene({
       container.removeEventListener("wheel", handleWheel);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerCancel);
       window.removeEventListener("resize", handleResize);
       grassDiscGeo.dispose();
       grassDiscMat.dispose();

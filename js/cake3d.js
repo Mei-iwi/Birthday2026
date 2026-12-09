@@ -641,10 +641,10 @@ export function createBirthdayCakeScene({
   });
   cakeGroup.add(new THREE.Points(smokeGeo, smokeMat));
 
-  // Hitbox vô hình nhận click/tap
+  // Hitbox trong suốt nhận click/tap nhạy trên cả PC và Mobile
   const hitMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.5, 2.5, 3.4, 16),
-    new THREE.MeshBasicMaterial({ visible: false })
+    new THREE.CylinderGeometry(3.1, 3.1, 3.8, 16),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
   hitMesh.position.set(0, 0.4, 0);
   cakeGroup.add(hitMesh);
@@ -881,7 +881,7 @@ export function createBirthdayCakeScene({
     if (!isDragging) return;
     isDragging = false;
     const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-    if (dist < 10 && (currentState === CAKE_STATE.IDLE || currentState === CAKE_STATE.ASSEMBLING)) {
+    if (dist < 26 && (currentState === CAKE_STATE.IDLE || currentState === CAKE_STATE.ASSEMBLING)) {
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -895,6 +895,10 @@ export function createBirthdayCakeScene({
         }
       }
     }
+  }
+
+  function handlePointerCancel() {
+    isDragging = false;
   }
 
   function handleResize() {
@@ -912,6 +916,7 @@ export function createBirthdayCakeScene({
   container.addEventListener("touchend", handleTouchEndPinch, { passive: true });
   window.addEventListener("pointermove", handlePointerMove);
   window.addEventListener("pointerup", handlePointerUp);
+  window.addEventListener("pointercancel", handlePointerCancel);
   window.addEventListener("resize", handleResize);
 
   let rafId = null;
@@ -1135,6 +1140,7 @@ export function createBirthdayCakeScene({
       container.removeEventListener("touchend", handleTouchEndPinch);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerCancel);
       window.removeEventListener("resize", handleResize);
       cakeGeo.dispose();
       cakeMaterial.dispose();

@@ -230,7 +230,7 @@ function buildFlipBook() {
       front.innerHTML = `
         <div class="book-cover-frame">
           <div class="book-cover-title">Happy Birthday<br />Bé Bi</div>
-          <div class="book-cover-sub">22 / 12 / 2005 — 21 tuổi</div>
+          <div class="book-cover-sub">22 / 12 / 2026 — 21 tuổi</div>
           <div class="book-cover-hint">Chạm để lật trang ›</div>
         </div>
       `;
