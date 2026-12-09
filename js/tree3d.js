@@ -95,12 +95,15 @@ export function createMemoryTreeScene({
   camera.position.set(0, 2.55, initialTreeCamZ);
   camera.lookAt(0, 1.35, 0);
 
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
+  const maxDpr = isMobile ? Math.min(window.devicePixelRatio, 1.35) : Math.min(window.devicePixelRatio, 2);
+
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !isMobile,
     alpha: true,
     powerPreference: "high-performance"
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(maxDpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   container.appendChild(renderer.domElement);
 
@@ -130,7 +133,7 @@ export function createMemoryTreeScene({
   });
   grassGroup.add(new THREE.Mesh(grassDiscGeo, grassDiscMat));
 
-  const GRASS_COUNT = 4200;
+  const GRASS_COUNT = isMobile ? 1600 : 4200;
   const grassPos = new Float32Array(GRASS_COUNT * 3);
   const grassCol = new Float32Array(GRASS_COUNT * 3);
   const gColors = [
@@ -215,8 +218,8 @@ export function createMemoryTreeScene({
     branchObjects.push({ group: bGroup, delay: 0.2 + idx * 0.05 });
   });
 
-  // 3. Tán lá cực dày và đậm sắc hồng đỏ (34.000 hạt lá + hoa)
-  const FOLIAGE_COUNT = 34000;
+  // 3. Tán lá cực dày và đậm sắc hồng đỏ (giảm số lượng hợp lý trên di động để giữ 60 FPS)
+  const FOLIAGE_COUNT = isMobile ? 13500 : 34000;
   const folPos = new Float32Array(FOLIAGE_COUNT * 3);
   const folCol = new Float32Array(FOLIAGE_COUNT * 3);
   const folDelay = new Float32Array(FOLIAGE_COUNT);
@@ -276,7 +279,8 @@ export function createMemoryTreeScene({
     uniforms: {
       uGrowth: { value: 0 },
       uTime: { value: 0 },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) }
+      uPointScale: { value: isMobile ? 82.0 : 64.0 },
+      uPixelRatio: { value: maxDpr }
     },
     vertexShader: `
       attribute vec3 aColor;
@@ -284,6 +288,7 @@ export function createMemoryTreeScene({
       attribute float aSize;
       uniform float uGrowth;
       uniform float uTime;
+      uniform float uPointScale;
       uniform float uPixelRatio;
       varying vec3 vColor;
       varying float vAlpha;
@@ -300,7 +305,7 @@ export function createMemoryTreeScene({
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        gl_PointSize = (64.0 * aSize * ease * uPixelRatio) / -mvPosition.z;
+        gl_PointSize = (uPointScale * aSize * ease * uPixelRatio) / -mvPosition.z;
         vAlpha = ease * 0.96;
         vAngle = position.x * 2.3 + position.z * 1.7;
       }
@@ -337,7 +342,7 @@ export function createMemoryTreeScene({
   ];
 
   const miniTrunks = [];
-  const MINI_FOL_PER_TREE = 1350;
+  const MINI_FOL_PER_TREE = isMobile ? 550 : 1350;
   const MINI_FOL_TOTAL = miniTreeConfigs.length * MINI_FOL_PER_TREE;
   const miniFolPos = new Float32Array(MINI_FOL_TOTAL * 3);
   const miniFolCol = new Float32Array(MINI_FOL_TOTAL * 3);
@@ -456,7 +461,7 @@ export function createMemoryTreeScene({
   }
 
   // 5. Cánh hoa rơi nhẹ xung quanh cây
-  const PETAL_COUNT = 120;
+  const PETAL_COUNT = isMobile ? 55 : 120;
   const petalPos = new Float32Array(PETAL_COUNT * 3);
   const petalMeta = [];
   for (let i = 0; i < PETAL_COUNT; i++) {
@@ -528,24 +533,69 @@ export function createMemoryTreeScene({
     lastPointerPos = { x: e.clientX, y: e.clientY };
   }
 
+  let lastOrbTapTime = 0;
+  const tmpProjVec = new THREE.Vector3();
+
+  function pickPhotoOrbAt(clientX, clientY) {
+    const now = performance.now();
+    if (now - lastOrbTapTime < 260) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    // 1. Kiểm tra chiếu 2D trực tiếp từ tọa độ không gian 3D của 12 bóng ảnh (cực kỳ nhạy trên Android)
+    const hitRadiusPx = isMobile ? 56 : 44;
+    let bestOrb = null;
+    let bestScore = Infinity;
+
+    for (const o of photoOrbs) {
+      o.pivot.getWorldPosition(tmpProjVec);
+      tmpProjVec.project(camera);
+      if (tmpProjVec.z > 1) continue;
+      const sx = rect.left + (tmpProjVec.x * 0.5 + 0.5) * rect.width;
+      const sy = rect.top + (-tmpProjVec.y * 0.5 + 0.5) * rect.height;
+      const d = Math.hypot(sx - clientX, sy - clientY);
+      if (d <= hitRadiusPx) {
+        // Ưu tiên bóng gần màn hình & gần tâm chạm nhất
+        const score = d + tmpProjVec.z * 12;
+        if (score < bestScore) {
+          bestScore = score;
+          bestOrb = o;
+        }
+      }
+    }
+
+    if (bestOrb && onPhotoClick) {
+      lastOrbTapTime = now;
+      const { src, caption } = bestOrb.glow.userData;
+      onPhotoClick(src, caption, clientX, clientY);
+      return;
+    }
+
+    // 2. Dự phòng bằng Raycaster 3D
+    pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+    const targets = [];
+    photoOrbs.forEach((o) => targets.push(o.hitMesh, o.glow));
+    const hits = raycaster.intersectObjects(targets);
+    if (hits.length > 0 && onPhotoClick) {
+      lastOrbTapTime = now;
+      const { src, caption } = hits[0].object.userData;
+      onPhotoClick(src, caption, clientX, clientY);
+    }
+  }
+
   function handlePointerUp(e) {
     if (!isActive || !isDragging) return;
     isDragging = false;
     const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-    if (dist < 28) {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNDC, camera);
-
-      const targets = [];
-      photoOrbs.forEach((o) => targets.push(o.hitMesh, o.glow));
-      const hits = raycaster.intersectObjects(targets);
-      if (hits.length > 0 && onPhotoClick) {
-        const { src, caption } = hits[0].object.userData;
-        onPhotoClick(src, caption, e.clientX, e.clientY);
-      }
+    if (dist < 32) {
+      pickPhotoOrbAt(e.clientX, e.clientY);
     }
+  }
+
+  function handleClick(e) {
+    if (!isActive) return;
+    pickPhotoOrbAt(e.clientX, e.clientY);
   }
 
   function handlePointerCancel() {
@@ -562,11 +612,14 @@ export function createMemoryTreeScene({
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-    folMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 2);
+    const dpr = isMobile ? Math.min(window.devicePixelRatio, 1.35) : Math.min(window.devicePixelRatio, 2);
+    renderer.setPixelRatio(dpr);
+    folMat.uniforms.uPixelRatio.value = dpr;
     targetCamZ = getAdaptiveTreeCamZ();
   }
 
   container.addEventListener("pointerdown", handlePointerDown);
+  container.addEventListener("click", handleClick);
   container.addEventListener("wheel", handleWheel, { passive: false });
   window.addEventListener("pointermove", handlePointerMove);
   window.addEventListener("pointerup", handlePointerUp);
@@ -646,6 +699,7 @@ export function createMemoryTreeScene({
     dispose() {
       if (rafId) cancelAnimationFrame(rafId);
       container.removeEventListener("pointerdown", handlePointerDown);
+      container.removeEventListener("click", handleClick);
       container.removeEventListener("wheel", handleWheel);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);

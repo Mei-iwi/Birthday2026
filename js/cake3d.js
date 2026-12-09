@@ -46,12 +46,15 @@ export function createBirthdayCakeScene({
   camera.position.set(0, 3.2, initialCamZ);
   camera.lookAt(0, 0.7, 0);
 
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
+  const maxDpr = isMobile ? Math.min(window.devicePixelRatio, 1.35) : Math.min(window.devicePixelRatio, 2);
+
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !isMobile,
     alpha: true,
     powerPreference: "high-performance"
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(maxDpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   container.appendChild(renderer.domElement);
 
@@ -922,6 +925,9 @@ export function createBirthdayCakeScene({
   let rafId = null;
   function animate(now) {
     rafId = requestAnimationFrame(animate);
+    // Không render khi bánh đang ẩn để nhường toàn bộ GPU cho sách & cây 3D trên di động
+    if (currentState === CAKE_STATE.MODAL || currentState === CAKE_STATE.GALLERY) return;
+
     const elapsedSec = now * 0.001;
     cakeMaterial.uniforms.uTime.value = elapsedSec;
 

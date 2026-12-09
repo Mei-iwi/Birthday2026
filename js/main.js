@@ -203,7 +203,8 @@ const memoryTreeScene = createMemoryTreeScene({
 function buildFlipBook() {
   book3dEl.innerHTML = "";
   const photos = USER_CONFIG.polaroidPhotos || [];
-  // Trang 0: Bìa sách + các trang ảnh + trang cuối
+  // Trang 0: Bìa sách + 15 trang ảnh + 1 trang chuyển tiếp cuối = 16 trang nội dung (/16)
+  const totalContentPages = photos.length + 1;
   const sheets = [
     { type: "cover" },
     ...photos.map((p, idx) => ({
@@ -211,9 +212,13 @@ function buildFlipBook() {
       src: p.url || createCutePastelArtwork(p.theme || idx),
       caption: p.caption || "",
       pageNum: idx + 1,
-      totalPhotos: photos.length
+      totalPages: totalContentPages
     })),
-    { type: "transition" }
+    {
+      type: "transition",
+      pageNum: totalContentPages,
+      totalPages: totalContentPages
+    }
   ];
 
   totalBookSheets = sheets.length;
@@ -240,6 +245,7 @@ function buildFlipBook() {
         <div class="book-transition-title">Khu vườn kỷ niệm</div>
         <div class="book-transition-sub">Vẫn còn một điều bất ngờ nhỏ đang chờ Bé Bi ở phía sau...</div>
         <button type="button" class="pill-btn book-next-tree-btn">Đi tiếp →</button>
+        <div class="book-page-num">${data.pageNum} / ${data.totalPages}</div>
       `;
       const nextBtn = front.querySelector(".book-next-tree-btn");
       const triggerNext = (e) => {
@@ -256,7 +262,7 @@ function buildFlipBook() {
           <img src="${data.src}" alt="${data.caption}" />
         </div>
         <div class="book-photo-caption">${data.caption}</div>
-        <div class="book-page-num">${data.pageNum} / ${data.totalPhotos}</div>
+        <div class="book-page-num">${data.pageNum} / ${data.totalPages}</div>
       `;
     }
 

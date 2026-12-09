@@ -11,8 +11,39 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
   let rafId = null;
   let mode = initialMode; // "galaxy" | "sky"
 
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
   const orbs = [];
-  const ORB_COUNT = 28;
+  const ORB_COUNT = isMobile ? 16 : 28;
+
+  // Tạo sẵn 3 sprite gradient offscreen 1 lần duy nhất để không phải gọi createRadialGradient mỗi khung hình (tối ưu FPS di động)
+  function makeRadialSprite(stops) {
+    const sc = document.createElement("canvas");
+    sc.width = 128;
+    sc.height = 128;
+    const sctx = sc.getContext("2d");
+    const g = sctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+    stops.forEach(([pos, col]) => g.addColorStop(pos, col));
+    sctx.fillStyle = g;
+    sctx.fillRect(0, 0, 128, 128);
+    return sc;
+  }
+
+  const cloudShadowSprite = makeRadialSprite([
+    [0, "rgba(235, 148, 178, 0.55)"],
+    [0.68, "rgba(235, 148, 178, 0.32)"],
+    [1, "rgba(235, 148, 178, 0)"]
+  ]);
+  const cloudWhiteSprite = makeRadialSprite([
+    [0, "rgba(255, 255, 255, 1)"],
+    [0.66, "rgba(255, 250, 252, 0.92)"],
+    [0.86, "rgba(255, 245, 249, 0.45)"],
+    [1, "rgba(255, 255, 255, 0)"]
+  ]);
+  const bokehOrbSprite = makeRadialSprite([
+    [0, "rgba(255, 255, 255, 1)"],
+    [0.6, "rgba(255, 224, 235, 0.45)"],
+    [1, "rgba(255, 255, 255, 0)"]
+  ]);
 
   const clouds = [];
   const CLOUD_COUNT = 8;
@@ -341,43 +372,24 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
     const cx = c.x + c.offsetX;
     const cy = c.y + c.offsetY + Math.sin(t * 0.0009 + c.bobPhase) * 6;
 
-    // Bóng hồng dâu dịu phía dưới giúp tách khối mây rõ ràng khỏi nền pastel
     ctx.save();
+    ctx.globalAlpha = c.alpha;
     for (const p of c.puffs) {
       const morphX = Math.sin(t * 0.0011 + p.phase) * 5;
       const morphY = Math.cos(t * 0.0013 + p.phase) * 4;
       const px = cx + p.ox * c.scaleBoost + morphX;
       const py = cy + (p.oy + 0.065 * c.baseW) * c.scaleBoost + morphY;
       const r = p.r * c.scaleBoost;
-
-      const shadowGrad = ctx.createRadialGradient(px, py, r * 0.2, px, py, r);
-      shadowGrad.addColorStop(0, `rgba(235, 148, 178, ${c.alpha * 0.55})`);
-      shadowGrad.addColorStop(0.68, `rgba(235, 148, 178, ${c.alpha * 0.32})`);
-      shadowGrad.addColorStop(1, "rgba(235, 148, 178, 0)");
-      ctx.fillStyle = shadowGrad;
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.drawImage(cloudShadowSprite, px - r, py - r, r * 2, r * 2);
     }
 
-    // Lớp bông mây trắng rõ nét (giữ tâm đặc sáng đến 66% bán kính rồi mới tán mịn ở rìa)
     for (const p of c.puffs) {
       const morphX = Math.sin(t * 0.0011 + p.phase) * 5;
       const morphY = Math.cos(t * 0.0013 + p.phase) * 4;
       const px = cx + p.ox * c.scaleBoost + morphX;
       const py = cy + p.oy * c.scaleBoost + morphY;
       const r = p.r * c.scaleBoost * (0.97 + 0.03 * Math.sin(t * 0.0015 + p.phase));
-
-      const grad = ctx.createRadialGradient(px, py - r * 0.1, r * 0.1, px, py, r);
-      grad.addColorStop(0, `rgba(255, 255, 255, ${c.alpha})`);
-      grad.addColorStop(0.66, `rgba(255, 250, 252, ${c.alpha * 0.92})`);
-      grad.addColorStop(0.86, `rgba(255, 245, 249, ${c.alpha * 0.45})`);
-      grad.addColorStop(1, "rgba(255, 255, 255, 0)");
-
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.drawImage(cloudWhiteSprite, px - r, py - r, r * 2, r * 2);
     }
     ctx.restore();
   }
@@ -606,15 +618,9 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
         if (o.x > width + o.r * 2) o.x = -o.r;
 
         const pulse = 0.75 + 0.25 * Math.sin(t * 0.0015 + o.phase);
-        const grad = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
-        grad.addColorStop(0, `rgba(255, 255, 255, ${o.alpha * pulse})`);
-        grad.addColorStop(0.6, `rgba(255, 224, 235, ${o.alpha * 0.45 * pulse})`);
-        grad.addColorStop(1, "rgba(255, 255, 255, 0)");
-
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = o.alpha * pulse;
+        ctx.drawImage(bokehOrbSprite, o.x - o.r, o.y - o.r, o.r * 2, o.r * 2);
+        ctx.globalAlpha = 1;
       }
     }
 
