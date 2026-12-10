@@ -5,7 +5,6 @@ import { initBokeh } from "./bokeh.js";
 import { createBirthdayCakeScene } from "./cake3d.js";
 import { createMemoryTreeScene } from "./tree3d.js";
 import { initAirplaneFlyby } from "./airplane.js";
-import { initCameraHandControl } from "./cameraHand.js";
 
 /* =========================================================================
    ĐIỂM KHỞI CHẠY CHÍNH - KẾT NỐI UI, ÂM THANH, BÁNH 3D, MODAL & POLAROID
@@ -31,6 +30,8 @@ const iconCamOff = document.getElementById("icon-cam-off");
 const cameraPreviewEl = document.getElementById("camera-preview");
 const cameraVideoEl = document.getElementById("camera-video");
 const cameraStatusEl = document.getElementById("camera-status");
+const cameraProgressEl = document.getElementById("camera-progress");
+const cameraProgressBarEl = document.getElementById("camera-progress-bar");
 const handCursorEl = document.getElementById("hand-cursor");
 
 const gallerySection = document.getElementById("gallery-section");
@@ -546,105 +547,164 @@ function updateCameraLegend(mode) {
   }
 }
 
-let cameraHand;
+let cameraHandInstance = null;
+let cameraHandPromise = null;
+
+function updateCameraProgressUI(percent, label) {
+  if (label) cameraStatusEl.textContent = label;
+  if (!cameraProgressEl || !cameraProgressBarEl) return;
+  if (percent === null || percent === undefined) {
+    cameraProgressEl.hidden = true;
+    cameraProgressBarEl.style.width = "0%";
+  } else {
+    cameraProgressEl.hidden = false;
+    cameraProgressBarEl.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+  }
+}
+
+function setCameraUIVisible(active) {
+  if (active) {
+    cameraToggleBtn.classList.add("active");
+    cameraPreviewEl.classList.add("active");
+    iconCamOn.style.display = "block";
+    iconCamOff.style.display = "none";
+  } else {
+    cameraToggleBtn.classList.remove("active");
+    cameraPreviewEl.classList.remove("active");
+    iconCamOn.style.display = "none";
+    iconCamOff.style.display = "block";
+    updateCameraProgressUI(null);
+  }
+}
+
+async function ensureCameraHandInstance() {
+  if (cameraHandInstance) return cameraHandInstance;
+  if (cameraHandPromise) return cameraHandPromise;
+
+  cameraHandPromise = import("./cameraHand.js")
+    .then(({ initCameraHandControl }) => {
+      cameraHandInstance = initCameraHandControl({
+        videoEl: cameraVideoEl,
+        onToggleChange: setCameraUIVisible,
+        onStatusChange: (text) => {
+          cameraStatusEl.textContent = text;
+        },
+        onProgress: updateCameraProgressUI,
+        onRotate: (dRotY, dRotX) => {
+          if (activeCameraScene === "cake") {
+            cakeScene.rotateBy(dRotY, dRotX);
+          } else if (activeCameraScene === "tree") {
+            memoryTreeScene.rotateBy(dRotY, dRotX);
+          }
+        },
+        onHover: (ndcX, ndcY) => {
+          const sx = (ndcX * 0.5 + 0.5) * window.innerWidth;
+          const sy = (-ndcY * 0.5 + 0.5) * window.innerHeight;
+          handCursorEl.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%) scale(1)`;
+          handCursorEl.classList.add("active");
+          if (activeCameraScene === "cake") {
+            cakeScene.hoverAtNDC(ndcX, ndcY);
+          } else if (activeCameraScene === "tree") {
+            const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
+            handCursorEl.classList.toggle("hover-hit", Boolean(hit));
+          }
+        },
+        onClearHover: () => {
+          handCursorEl.classList.remove("active", "hover-hit");
+          cakeScene.clearHover();
+        },
+        onZoom: (deltaZ) => {
+          if (activeCameraScene === "cake") {
+            cakeScene.zoomBy(deltaZ);
+          } else if (activeCameraScene === "tree") {
+            memoryTreeScene.zoomBy(deltaZ);
+          }
+        },
+        onBookNext: () => {
+          if (activeCameraScene === "book") {
+            goToBookPage(currentBookPage + 1);
+          }
+        },
+        onBookPrev: () => {
+          if (activeCameraScene === "book") {
+            goToBookPage(currentBookPage - 1);
+          }
+        },
+        onFistAction: (mode, hoverNdc) => {
+          if (mode === "cake") {
+            cakeScene.triggerBlow();
+          } else if (mode === "book") {
+            if (currentBookPage >= totalBookSheets - 1) {
+              transitionBookToTree();
+            } else {
+              goToBookPage(currentBookPage + 1);
+            }
+          } else if (mode === "tree") {
+            if (lightboxOverlay.classList.contains("active")) {
+              soundEngine.playClickBlink();
+              lightboxOverlay.classList.remove("active");
+              return;
+            }
+            if (hoverNdc) {
+              const sx = (hoverNdc.x * 0.5 + 0.5) * window.innerWidth;
+              const sy = (-hoverNdc.y * 0.5 + 0.5) * window.innerHeight;
+              const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
+              if (hit && hit.src) {
+                openTreePhotoLightbox(hit.src, hit.caption || "", sx, sy);
+              }
+            }
+          }
+        }
+      });
+      cameraHandInstance.setSceneMode(activeCameraScene);
+      return cameraHandInstance;
+    })
+    .catch((err) => {
+      cameraHandPromise = null;
+      throw err;
+    });
+
+  return cameraHandPromise;
+}
+
+const cameraHand = {
+  async enable() {
+    if (isAndroidDevice) return;
+    setCameraUIVisible(true);
+    updateCameraProgressUI(5, "Đang tải mô-đun camera... 5%");
+    try {
+      const inst = await ensureCameraHandInstance();
+      await inst.enable();
+    } catch (_) {
+      setCameraUIVisible(false);
+    }
+  },
+  disable() {
+    if (cameraHandInstance) cameraHandInstance.disable();
+    else setCameraUIVisible(false);
+  },
+  async toggle() {
+    if (isAndroidDevice) return;
+    if (cameraHandInstance && cameraHandInstance.isEnabled()) {
+      cameraHandInstance.disable();
+    } else {
+      await this.enable();
+    }
+  },
+  setSceneMode(mode) {
+    if (cameraHandInstance) cameraHandInstance.setSceneMode(mode);
+  },
+  isEnabled: () => (cameraHandInstance ? cameraHandInstance.isEnabled() : false),
+  destroy() {
+    if (cameraHandInstance) cameraHandInstance.destroy();
+  }
+};
+
 if (isAndroidDevice) {
   if (cameraToggleBtn) cameraToggleBtn.style.display = "none";
   if (cameraPreviewEl) cameraPreviewEl.style.display = "none";
   if (handCursorEl) handCursorEl.style.display = "none";
-  cameraHand = {
-    enable() {},
-    disable() {},
-    toggle() {},
-    setSceneMode() {},
-    isEnabled: () => false,
-    destroy() {}
-  };
 } else {
-  cameraHand = initCameraHandControl({
-    videoEl: cameraVideoEl,
-    onToggleChange: (active) => {
-      if (active) {
-        cameraToggleBtn.classList.add("active");
-        cameraPreviewEl.classList.add("active");
-        iconCamOn.style.display = "block";
-        iconCamOff.style.display = "none";
-      } else {
-        cameraToggleBtn.classList.remove("active");
-        cameraPreviewEl.classList.remove("active");
-        iconCamOn.style.display = "none";
-        iconCamOff.style.display = "block";
-      }
-    },
-    onStatusChange: (text) => {
-      cameraStatusEl.textContent = text;
-    },
-    onRotate: (dRotY, dRotX) => {
-      if (activeCameraScene === "cake") {
-        cakeScene.rotateBy(dRotY, dRotX);
-      } else if (activeCameraScene === "tree") {
-        memoryTreeScene.rotateBy(dRotY, dRotX);
-      }
-    },
-    onHover: (ndcX, ndcY) => {
-      const sx = (ndcX * 0.5 + 0.5) * window.innerWidth;
-      const sy = (-ndcY * 0.5 + 0.5) * window.innerHeight;
-      handCursorEl.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%) scale(1)`;
-      handCursorEl.classList.add("active");
-      if (activeCameraScene === "cake") {
-        cakeScene.hoverAtNDC(ndcX, ndcY);
-      } else if (activeCameraScene === "tree") {
-        const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
-        handCursorEl.classList.toggle("hover-hit", Boolean(hit));
-      }
-    },
-    onClearHover: () => {
-      handCursorEl.classList.remove("active", "hover-hit");
-      cakeScene.clearHover();
-    },
-    onZoom: (deltaZ) => {
-      if (activeCameraScene === "cake") {
-        cakeScene.zoomBy(deltaZ);
-      } else if (activeCameraScene === "tree") {
-        memoryTreeScene.zoomBy(deltaZ);
-      }
-    },
-    onBookNext: () => {
-      if (activeCameraScene === "book") {
-        goToBookPage(currentBookPage + 1);
-      }
-    },
-    onBookPrev: () => {
-      if (activeCameraScene === "book") {
-        goToBookPage(currentBookPage - 1);
-      }
-    },
-    onFistAction: (mode, hoverNdc) => {
-      if (mode === "cake") {
-        cakeScene.triggerBlow();
-      } else if (mode === "book") {
-        if (currentBookPage >= totalBookSheets - 1) {
-          transitionBookToTree();
-        } else {
-          goToBookPage(currentBookPage + 1);
-        }
-      } else if (mode === "tree") {
-        if (lightboxOverlay.classList.contains("active")) {
-          soundEngine.playClickBlink();
-          lightboxOverlay.classList.remove("active");
-          return;
-        }
-        if (hoverNdc) {
-          const sx = (hoverNdc.x * 0.5 + 0.5) * window.innerWidth;
-          const sy = (-hoverNdc.y * 0.5 + 0.5) * window.innerHeight;
-          const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
-          if (hit && hit.src) {
-            openTreePhotoLightbox(hit.src, hit.caption || "", sx, sy);
-          }
-        }
-      }
-    }
-  });
-
   cameraToggleBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     soundEngine.playClickBlink();

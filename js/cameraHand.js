@@ -10,6 +10,7 @@ export function initCameraHandControl({
   videoEl,
   onToggleChange,
   onStatusChange,
+  onProgress,
   onRotate,
   onHover,
   onClearHover,
@@ -270,6 +271,24 @@ export function initCameraHandControl({
 
   let mediaPipePromise = null;
   let mediaPipeBaseUrl = "https://cdn.jsdelivr.net/npm/@mediapipe/hands";
+  let progressTimer = null;
+  let hideProgressTimer = null;
+
+  function reportProgress(percent, label) {
+    if (onProgress) onProgress(percent, label);
+    if (label) setStatus(label);
+  }
+
+  function clearProgressTimers() {
+    if (progressTimer) {
+      clearInterval(progressTimer);
+      progressTimer = null;
+    }
+    if (hideProgressTimer) {
+      clearTimeout(hideProgressTimer);
+      hideProgressTimer = null;
+    }
+  }
 
   function loadScript(src) {
     return new Promise((resolve, reject) => {
@@ -330,9 +349,11 @@ export function initCameraHandControl({
     }
 
     isEnabling = true;
+    clearProgressTimers();
     try {
       // 1. Xin quyền và mở camera NGAY trong user-gesture click (không chờ tải script trước)
-      setStatus("Đang mở camera...");
+      if (onToggleChange) onToggleChange(true);
+      reportProgress(15, "Đang mở camera... 15%");
       stream = await openCameraStream();
       videoEl.muted = true;
       videoEl.playsInline = true;
@@ -340,21 +361,32 @@ export function initCameraHandControl({
       await videoEl.play();
 
       enabled = true;
-      if (onToggleChange) onToggleChange(true);
+      reportProgress(35, "Đã mở camera, đang tải AI... 35%");
 
       // 2. Tải thư viện nhận diện tay MediaPipe (nếu chưa có) sau khi camera đã lên hình
       if (typeof window.Hands === "undefined") {
-        setStatus("Đang tải nhận diện tay...");
+        let simPct = 40;
+        progressTimer = setInterval(() => {
+          simPct = Math.min(68, simPct + 4);
+          reportProgress(simPct, `Đang tải nhận diện tay... ${simPct}%`);
+        }, 240);
         try {
           await ensureMediaPipeLoaded();
         } catch (mpErr) {
-          setStatus("Lỗi tải thư viện tay");
+          clearProgressTimers();
+          reportProgress(null, "Lỗi tải thư viện tay");
           return;
+        } finally {
+          if (progressTimer) {
+            clearInterval(progressTimer);
+            progressTimer = null;
+          }
         }
       }
 
       if (!enabled) return;
 
+      reportProgress(75, "Đang khởi tạo mô hình AI... 75%");
       if (!hands) {
         hands = new window.Hands({
           locateFile: (file) => `${mediaPipeBaseUrl}/${file}`
@@ -366,7 +398,12 @@ export function initCameraHandControl({
           minTrackingConfidence: 0.55
         });
         hands.onResults(handleResults);
+        if (typeof hands.initialize === "function") {
+          await hands.initialize();
+        }
       }
+
+      if (!enabled) return;
 
       prevPalm = null;
       smoothPinchDist = null;
@@ -374,7 +411,11 @@ export function initCameraHandControl({
       smoothZoomY = null;
       prevZoomY = null;
       lastOpenPalmTime = 0;
-      setStatus(getIdleStatus());
+      reportProgress(100, "Camera sẵn sàng! (100%)");
+      hideProgressTimer = setTimeout(() => {
+        if (onProgress) onProgress(null);
+        if (enabled) setStatus(getIdleStatus());
+      }, 700);
       rafId = requestAnimationFrame(processFrame);
     } catch (err) {
       disable();
@@ -393,6 +434,8 @@ export function initCameraHandControl({
   function disable() {
     enabled = false;
     isProcessing = false;
+    clearProgressTimers();
+    if (onProgress) onProgress(null);
     prevPalm = null;
     prevPinchDist = null;
     lastOpenPalmTime = 0;

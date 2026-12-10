@@ -508,6 +508,20 @@ body.is-locked .camera-toggle {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.camera-progress {
+  margin: 0 10px 6px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 182, 193, 0.35);
+  overflow: hidden;
+}
+.camera-progress-bar {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff8fab, #e63956);
+  transition: width 0.25s ease;
+}
 .camera-legend {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
