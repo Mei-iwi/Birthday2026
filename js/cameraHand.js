@@ -20,6 +20,7 @@ export function initCameraHandControl({
   onBookPrev
 }) {
   let enabled = false;
+  let isEnabling = false;
   let stream = null;
   let hands = null;
   let rafId = null;
@@ -268,53 +269,95 @@ export function initCameraHandControl({
   }
 
   let mediaPipePromise = null;
-  function ensureMediaPipeLoaded() {
-    if (typeof window.Hands !== "undefined") return Promise.resolve();
-    if (mediaPipePromise) return mediaPipePromise;
-    mediaPipePromise = new Promise((resolve, reject) => {
+  let mediaPipeBaseUrl = "https://cdn.jsdelivr.net/npm/@mediapipe/hands";
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js";
+      script.src = src;
       script.crossOrigin = "anonymous";
       script.async = true;
       script.onload = () => resolve();
-      script.onerror = () => {
-        mediaPipePromise = null;
-        reject(new Error("MediaPipe load failed"));
-      };
+      script.onerror = () => reject(new Error(`Failed to load ${src}`));
       document.head.appendChild(script);
     });
+  }
+
+  function ensureMediaPipeLoaded() {
+    if (typeof window.Hands !== "undefined") return Promise.resolve();
+    if (mediaPipePromise) return mediaPipePromise;
+    mediaPipePromise = loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js")
+      .then(() => {
+        mediaPipeBaseUrl = "https://cdn.jsdelivr.net/npm/@mediapipe/hands";
+      })
+      .catch(() =>
+        loadScript("https://unpkg.com/@mediapipe/hands/hands.js").then(() => {
+          mediaPipeBaseUrl = "https://unpkg.com/@mediapipe/hands";
+        })
+      )
+      .catch((err) => {
+        mediaPipePromise = null;
+        throw err;
+      });
     return mediaPipePromise;
   }
 
+  async function openCameraStream() {
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "user",
+          width: { ideal: 320 },
+          height: { ideal: 240 }
+        },
+        audio: false
+      });
+    } catch (err) {
+      // Dự phòng nếu webcam laptop không khớp ràng buộc facingMode/kích thước
+      return await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false
+      });
+    }
+  }
+
   async function enable() {
-    if (enabled) return;
+    if (enabled || isEnabling) return;
     if (/Android/i.test(navigator.userAgent)) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setStatus("Trình duyệt không hỗ trợ Camera");
       return;
     }
 
+    isEnabling = true;
     try {
-      if (typeof window.Hands === "undefined") {
-        setStatus("Đang tải nhận diện tay...");
-        await ensureMediaPipeLoaded();
-      }
+      // 1. Xin quyền và mở camera NGAY trong user-gesture click (không chờ tải script trước)
       setStatus("Đang mở camera...");
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "user",
-          width: { ideal: 240 },
-          height: { ideal: 180 },
-          frameRate: { ideal: 15, max: 20 }
-        },
-        audio: false
-      });
+      stream = await openCameraStream();
+      videoEl.muted = true;
+      videoEl.playsInline = true;
       videoEl.srcObject = stream;
       await videoEl.play();
 
+      enabled = true;
+      if (onToggleChange) onToggleChange(true);
+
+      // 2. Tải thư viện nhận diện tay MediaPipe (nếu chưa có) sau khi camera đã lên hình
+      if (typeof window.Hands === "undefined") {
+        setStatus("Đang tải nhận diện tay...");
+        try {
+          await ensureMediaPipeLoaded();
+        } catch (mpErr) {
+          setStatus("Lỗi tải thư viện tay");
+          return;
+        }
+      }
+
+      if (!enabled) return;
+
       if (!hands) {
         hands = new window.Hands({
-          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          locateFile: (file) => `${mediaPipeBaseUrl}/${file}`
         });
         hands.setOptions({
           maxNumHands: 1,
@@ -325,16 +368,25 @@ export function initCameraHandControl({
         hands.onResults(handleResults);
       }
 
-      enabled = true;
       prevPalm = null;
+      smoothPinchDist = null;
       prevPinchDist = null;
+      smoothZoomY = null;
+      prevZoomY = null;
       lastOpenPalmTime = 0;
-      if (onToggleChange) onToggleChange(true);
       setStatus(getIdleStatus());
       rafId = requestAnimationFrame(processFrame);
     } catch (err) {
       disable();
-      setStatus("Chưa cấp quyền Camera");
+      if (err && err.name === "NotAllowedError") {
+        setStatus("Chưa cấp quyền Camera");
+      } else if (err && err.name === "NotFoundError") {
+        setStatus("Không tìm thấy Camera");
+      } else {
+        setStatus("Không mở được Camera");
+      }
+    } finally {
+      isEnabling = false;
     }
   }
 
