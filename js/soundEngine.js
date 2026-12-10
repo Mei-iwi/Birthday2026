@@ -28,7 +28,7 @@ export class BlinkSoundEngine {
       this.bgmAudio = new Audio(USER_CONFIG.bgmUrl);
       this.bgmAudio.loop = true;
       this.bgmAudio.volume = 0.85;
-      this.bgmAudio.preload = "auto";
+      this.bgmAudio.preload = "none";
 
       const syncLyric = () => {
         if (!this.enabled || this.mode !== "climax") return;
@@ -82,6 +82,9 @@ export class BlinkSoundEngine {
   enable() {
     this.init();
     this.unlockMedia();
+    if (this.bgmAudio && this.bgmAudio.preload === "none") {
+      this.bgmAudio.preload = "auto";
+    }
     if (!this.enabled) {
       this.enabled = true;
       this.masterGain.gain.setTargetAtTime(0.85, this.ctx.currentTime, 0.05);

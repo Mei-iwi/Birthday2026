@@ -2,8 +2,6 @@ import { USER_CONFIG } from "./config.js";
 import { createCutePastelArtwork } from "./artwork.js";
 import { BlinkSoundEngine } from "./soundEngine.js";
 import { initBokeh } from "./bokeh.js";
-import { createBirthdayCakeScene } from "./cake3d.js";
-import { createMemoryTreeScene } from "./tree3d.js";
 import { initAirplaneFlyby } from "./airplane.js";
 
 /* =========================================================================
@@ -94,6 +92,9 @@ const bokehController = initBokeh(bokehCanvas, {
     pinCardEl.style.setProperty("--star-dx", `${dx}px`);
     pinCardEl.style.setProperty("--star-dy", `${dy}px`);
 
+    // Tải trước Bánh kem 3D trong lúc người dùng đang nhập mã PIN để vào mượt tức thì
+    ensureCakeScene().catch(() => {});
+
     // Đợi vì sao phóng to & bay vào giữa ~360ms rồi bung bảng PIN ra mượt mà
     setTimeout(() => {
       pinScreenEl.classList.remove("hidden");
@@ -167,11 +168,11 @@ function returnToCakeFromGallery() {
   flipbookStageEl.classList.remove("visible", "transition-out");
   memoryTreeContainerEl.classList.remove("visible");
   galleryFooterEl.classList.remove("corner");
-  memoryTreeScene.stop();
+  memoryTreeSceneInstance?.stop();
   soundEngine.playClickBlink();
   gallerySection.classList.remove("active");
   setCameraScene("cake");
-  cakeScene.startAssemble();
+  ensureCakeScene().then((scene) => scene.startAssemble());
 }
 
 const lightboxCardEl = document.getElementById("lightbox-card");
@@ -190,13 +191,29 @@ function openTreePhotoLightbox(src, caption, clientX, clientY) {
   lightboxOverlay.classList.add("active");
 }
 
-const memoryTreeScene = createMemoryTreeScene({
-  container: memoryTreeContainerEl,
-  photos: resolvedPhotos,
-  onPhotoClick: (src, caption, clientX, clientY) => {
-    openTreePhotoLightbox(src, caption, clientX, clientY);
-  }
-});
+let memoryTreeSceneInstance = null;
+let memoryTreePromise = null;
+
+function ensureMemoryTreeScene() {
+  if (memoryTreeSceneInstance) return Promise.resolve(memoryTreeSceneInstance);
+  if (memoryTreePromise) return memoryTreePromise;
+  memoryTreePromise = import("./tree3d.js")
+    .then(({ createMemoryTreeScene }) => {
+      memoryTreeSceneInstance = createMemoryTreeScene({
+        container: memoryTreeContainerEl,
+        photos: resolvedPhotos,
+        onPhotoClick: (src, caption, clientX, clientY) => {
+          openTreePhotoLightbox(src, caption, clientX, clientY);
+        }
+      });
+      return memoryTreeSceneInstance;
+    })
+    .catch((err) => {
+      memoryTreePromise = null;
+      throw err;
+    });
+  return memoryTreePromise;
+}
 
 function buildFlipBook() {
   book3dEl.innerHTML = "";
@@ -309,11 +326,15 @@ function transitionBookToTree() {
   flipbookStageEl.classList.add("transition-out");
   flipbookStageEl.classList.remove("visible");
 
-  treeTransitionTimer = setTimeout(() => {
+  // Tải trước Cây 3D trong lúc hiệu ứng xoáy tròn đang chạy
+  const treeReadyPromise = ensureMemoryTreeScene();
+
+  treeTransitionTimer = setTimeout(async () => {
     flipbookStageEl.classList.remove("transition-out");
     galleryFooterEl.classList.add("corner");
     memoryTreeContainerEl.classList.add("visible");
-    memoryTreeScene.startGrow();
+    const treeScene = await treeReadyPromise;
+    treeScene.startGrow();
     setCameraScene("tree");
     if (userPreferredCamera && !cameraHand.isEnabled()) {
       cameraHand.enable();
@@ -394,8 +415,10 @@ function openGallery() {
   flipbookStageEl.classList.remove("visible", "transition-out");
   memoryTreeContainerEl.classList.remove("visible");
   galleryFooterEl.classList.remove("corner");
-  memoryTreeScene.stop();
+  memoryTreeSceneInstance?.stop();
   gallerySection.classList.add("active");
+  // Chuẩn bị sẵn Cây 3D trong lúc người dùng đang xem sách lật
+  ensureMemoryTreeScene().catch(() => {});
 
   currentBookPage = 0;
   updateBookUI();
@@ -475,44 +498,60 @@ function ensureFlipBookBuilt() {
   buildFlipBook();
 }
 
-// 4. Khởi tạo Bánh kem 3D (chờ mở khóa PIN 221205 mới bắt đầu tụ hạt)
-const cakeScene = createBirthdayCakeScene({
-  container: threeContainer,
-  poeticLines: USER_CONFIG.poeticLines,
-  autoStart: false,
-  onAssembleStart: () => {
-    isOnCake = true;
-    soundEngine.setMode("cake");
-    threeContainer.classList.remove("hidden");
-    mainTitleEl.classList.remove("dimmed", "hidden");
-    hintEl.classList.remove("hidden");
-    hintEl.classList.add("visible");
-    soundEngine.playAssembleSFX();
-    setCameraScene("cake");
-    if (userPreferredCamera && !cameraHand.isEnabled()) {
-      cameraHand.enable();
-    }
-  },
-  onBlowOut: () => {
-    isOnCake = false;
-    clearCloudWishes();
-    cameraHand.disable();
-    mainTitleEl.classList.add("hidden");
-    hintEl.classList.remove("visible");
-    hintEl.classList.add("hidden");
-    soundEngine.playBlowSFX();
-    soundEngine.setMode("climax");
-  },
-  onFountainStart: () => {
-    soundEngine.playFountainSFX();
-  },
-  onVerseChange: (idx) => {
-    if (idx > 0) soundEngine.playFountainSFX();
-  },
-  onFountainEnded: () => {
-    openGallery();
-  }
-});
+// 4. Khởi tạo lười Bánh kem 3D (chỉ tải và tạo hạt khi chạm vì sao / mở khóa PIN)
+let cakeSceneInstance = null;
+let cakeScenePromise = null;
+
+function ensureCakeScene() {
+  if (cakeSceneInstance) return Promise.resolve(cakeSceneInstance);
+  if (cakeScenePromise) return cakeScenePromise;
+  cakeScenePromise = import("./cake3d.js")
+    .then(({ createBirthdayCakeScene }) => {
+      cakeSceneInstance = createBirthdayCakeScene({
+        container: threeContainer,
+        poeticLines: USER_CONFIG.poeticLines,
+        autoStart: false,
+        onAssembleStart: () => {
+          isOnCake = true;
+          soundEngine.setMode("cake");
+          threeContainer.classList.remove("hidden");
+          mainTitleEl.classList.remove("dimmed", "hidden");
+          hintEl.classList.remove("hidden");
+          hintEl.classList.add("visible");
+          soundEngine.playAssembleSFX();
+          setCameraScene("cake");
+          if (userPreferredCamera && !cameraHand.isEnabled()) {
+            cameraHand.enable();
+          }
+        },
+        onBlowOut: () => {
+          isOnCake = false;
+          clearCloudWishes();
+          cameraHand.disable();
+          mainTitleEl.classList.add("hidden");
+          hintEl.classList.remove("visible");
+          hintEl.classList.add("hidden");
+          soundEngine.playBlowSFX();
+          soundEngine.setMode("climax");
+        },
+        onFountainStart: () => {
+          soundEngine.playFountainSFX();
+        },
+        onVerseChange: (idx) => {
+          if (idx > 0) soundEngine.playFountainSFX();
+        },
+        onFountainEnded: () => {
+          openGallery();
+        }
+      });
+      return cakeSceneInstance;
+    })
+    .catch((err) => {
+      cakeScenePromise = null;
+      throw err;
+    });
+  return cakeScenePromise;
+}
 
 btnBackCake.addEventListener("click", returnToCakeFromGallery);
 
@@ -592,9 +631,9 @@ async function ensureCameraHandInstance() {
         onProgress: updateCameraProgressUI,
         onRotate: (dRotY, dRotX) => {
           if (activeCameraScene === "cake") {
-            cakeScene.rotateBy(dRotY, dRotX);
+            cakeSceneInstance?.rotateBy(dRotY, dRotX);
           } else if (activeCameraScene === "tree") {
-            memoryTreeScene.rotateBy(dRotY, dRotX);
+            memoryTreeSceneInstance?.rotateBy(dRotY, dRotX);
           }
         },
         onHover: (ndcX, ndcY) => {
@@ -603,21 +642,21 @@ async function ensureCameraHandInstance() {
           handCursorEl.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%) scale(1)`;
           handCursorEl.classList.add("active");
           if (activeCameraScene === "cake") {
-            cakeScene.hoverAtNDC(ndcX, ndcY);
+            cakeSceneInstance?.hoverAtNDC(ndcX, ndcY);
           } else if (activeCameraScene === "tree") {
-            const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
+            const hit = memoryTreeSceneInstance?.findOrbAtScreen(sx, sy);
             handCursorEl.classList.toggle("hover-hit", Boolean(hit));
           }
         },
         onClearHover: () => {
           handCursorEl.classList.remove("active", "hover-hit");
-          cakeScene.clearHover();
+          cakeSceneInstance?.clearHover();
         },
         onZoom: (deltaZ) => {
           if (activeCameraScene === "cake") {
-            cakeScene.zoomBy(deltaZ);
+            cakeSceneInstance?.zoomBy(deltaZ);
           } else if (activeCameraScene === "tree") {
-            memoryTreeScene.zoomBy(deltaZ);
+            memoryTreeSceneInstance?.zoomBy(deltaZ);
           }
         },
         onBookNext: () => {
@@ -632,7 +671,7 @@ async function ensureCameraHandInstance() {
         },
         onFistAction: (mode, hoverNdc) => {
           if (mode === "cake") {
-            cakeScene.triggerBlow();
+            cakeSceneInstance?.triggerBlow();
           } else if (mode === "book") {
             if (currentBookPage >= totalBookSheets - 1) {
               transitionBookToTree();
@@ -645,10 +684,10 @@ async function ensureCameraHandInstance() {
               lightboxOverlay.classList.remove("active");
               return;
             }
-            if (hoverNdc) {
+            if (hoverNdc && memoryTreeSceneInstance) {
               const sx = (hoverNdc.x * 0.5 + 0.5) * window.innerWidth;
               const sy = (-hoverNdc.y * 0.5 + 0.5) * window.innerHeight;
-              const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
+              const hit = memoryTreeSceneInstance.findOrbAtScreen(sx, sy);
               if (hit && hit.src) {
                 openTreePhotoLightbox(hit.src, hit.caption || "", sx, sy);
               }
@@ -746,9 +785,10 @@ function unlockApp() {
   bokehController.setMode("sky");
   ensureFlipBookBuilt();
 
-  setTimeout(() => {
+  setTimeout(async () => {
     pinScreenEl.style.display = "none";
-    cakeScene.startAssemble();
+    const scene = await ensureCakeScene();
+    scene.startAssemble();
   }, 450);
 }
 
