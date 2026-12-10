@@ -267,18 +267,38 @@ export function initCameraHandControl({
     }
   }
 
+  let mediaPipePromise = null;
+  function ensureMediaPipeLoaded() {
+    if (typeof window.Hands !== "undefined") return Promise.resolve();
+    if (mediaPipePromise) return mediaPipePromise;
+    mediaPipePromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js";
+      script.crossOrigin = "anonymous";
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        mediaPipePromise = null;
+        reject(new Error("MediaPipe load failed"));
+      };
+      document.head.appendChild(script);
+    });
+    return mediaPipePromise;
+  }
+
   async function enable() {
     if (enabled) return;
+    if (/Android/i.test(navigator.userAgent)) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setStatus("Trình duyệt không hỗ trợ Camera");
       return;
     }
-    if (typeof window.Hands === "undefined") {
-      setStatus("Đang tải thư viện nhận diện...");
-      return;
-    }
 
     try {
+      if (typeof window.Hands === "undefined") {
+        setStatus("Đang tải nhận diện tay...");
+        await ensureMediaPipeLoaded();
+      }
       setStatus("Đang mở camera...");
       stream = await navigator.mediaDevices.getUserMedia({
         video: {

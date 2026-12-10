@@ -256,7 +256,7 @@ function buildFlipBook() {
       front.className = "sheet-face";
       front.innerHTML = `
         <div class="book-photo-wrap">
-          <img src="${data.src}" alt="${data.caption}" />
+          <img src="${data.src}" alt="${data.caption}" loading="lazy" decoding="async" />
         </div>
         <div class="book-photo-caption">${data.caption}</div>
         <div class="book-page-num">${data.pageNum} / ${data.totalPages}</div>
@@ -467,7 +467,12 @@ lightboxOverlay.addEventListener("click", () => {
   lightboxOverlay.classList.remove("active");
 });
 
-buildFlipBook();
+let flipBookBuilt = false;
+function ensureFlipBookBuilt() {
+  if (flipBookBuilt) return;
+  flipBookBuilt = true;
+  buildFlipBook();
+}
 
 // 4. Khởi tạo Bánh kem 3D (chờ mở khóa PIN 221205 mới bắt đầu tụ hạt)
 const cakeScene = createBirthdayCakeScene({
@@ -511,6 +516,8 @@ const cakeScene = createBirthdayCakeScene({
 btnBackCake.addEventListener("click", returnToCakeFromGallery);
 
 // 5. Khởi tạo tương tác Camera (MediaPipe Hands) thay cho nút loa ở góc trên bên phải
+//    (Trên Android ẩn hoàn toàn chức năng Camera)
+const isAndroidDevice = /Android/i.test(navigator.userAgent);
 let activeCameraScene = "cake";
 let userPreferredCamera = false;
 const cameraLegendEl = cameraPreviewEl?.querySelector(".camera-legend");
@@ -539,103 +546,118 @@ function updateCameraLegend(mode) {
   }
 }
 
-const cameraHand = initCameraHandControl({
-  videoEl: cameraVideoEl,
-  onToggleChange: (active) => {
-    if (active) {
-      cameraToggleBtn.classList.add("active");
-      cameraPreviewEl.classList.add("active");
-      iconCamOn.style.display = "block";
-      iconCamOff.style.display = "none";
-    } else {
-      cameraToggleBtn.classList.remove("active");
-      cameraPreviewEl.classList.remove("active");
-      iconCamOn.style.display = "none";
-      iconCamOff.style.display = "block";
-    }
-  },
-  onStatusChange: (text) => {
-    cameraStatusEl.textContent = text;
-  },
-  onRotate: (dRotY, dRotX) => {
-    if (activeCameraScene === "cake") {
-      cakeScene.rotateBy(dRotY, dRotX);
-    } else if (activeCameraScene === "tree") {
-      memoryTreeScene.rotateBy(dRotY, dRotX);
-    }
-  },
-  onHover: (ndcX, ndcY) => {
-    const sx = (ndcX * 0.5 + 0.5) * window.innerWidth;
-    const sy = (-ndcY * 0.5 + 0.5) * window.innerHeight;
-    handCursorEl.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%) scale(1)`;
-    handCursorEl.classList.add("active");
-    if (activeCameraScene === "cake") {
-      cakeScene.hoverAtNDC(ndcX, ndcY);
-    } else if (activeCameraScene === "tree") {
-      const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
-      handCursorEl.classList.toggle("hover-hit", Boolean(hit));
-    }
-  },
-  onClearHover: () => {
-    handCursorEl.classList.remove("active", "hover-hit");
-    cakeScene.clearHover();
-  },
-  onZoom: (deltaZ) => {
-    if (activeCameraScene === "cake") {
-      cakeScene.zoomBy(deltaZ);
-    } else if (activeCameraScene === "tree") {
-      memoryTreeScene.zoomBy(deltaZ);
-    }
-  },
-  onBookNext: () => {
-    if (activeCameraScene === "book") {
-      goToBookPage(currentBookPage + 1);
-    }
-  },
-  onBookPrev: () => {
-    if (activeCameraScene === "book") {
-      goToBookPage(currentBookPage - 1);
-    }
-  },
-  onFistAction: (mode, hoverNdc) => {
-    if (mode === "cake") {
-      cakeScene.triggerBlow();
-    } else if (mode === "book") {
-      if (currentBookPage >= totalBookSheets - 1) {
-        transitionBookToTree();
+let cameraHand;
+if (isAndroidDevice) {
+  if (cameraToggleBtn) cameraToggleBtn.style.display = "none";
+  if (cameraPreviewEl) cameraPreviewEl.style.display = "none";
+  if (handCursorEl) handCursorEl.style.display = "none";
+  cameraHand = {
+    enable() {},
+    disable() {},
+    toggle() {},
+    setSceneMode() {},
+    isEnabled: () => false,
+    destroy() {}
+  };
+} else {
+  cameraHand = initCameraHandControl({
+    videoEl: cameraVideoEl,
+    onToggleChange: (active) => {
+      if (active) {
+        cameraToggleBtn.classList.add("active");
+        cameraPreviewEl.classList.add("active");
+        iconCamOn.style.display = "block";
+        iconCamOff.style.display = "none";
       } else {
+        cameraToggleBtn.classList.remove("active");
+        cameraPreviewEl.classList.remove("active");
+        iconCamOn.style.display = "none";
+        iconCamOff.style.display = "block";
+      }
+    },
+    onStatusChange: (text) => {
+      cameraStatusEl.textContent = text;
+    },
+    onRotate: (dRotY, dRotX) => {
+      if (activeCameraScene === "cake") {
+        cakeScene.rotateBy(dRotY, dRotX);
+      } else if (activeCameraScene === "tree") {
+        memoryTreeScene.rotateBy(dRotY, dRotX);
+      }
+    },
+    onHover: (ndcX, ndcY) => {
+      const sx = (ndcX * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-ndcY * 0.5 + 0.5) * window.innerHeight;
+      handCursorEl.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%) scale(1)`;
+      handCursorEl.classList.add("active");
+      if (activeCameraScene === "cake") {
+        cakeScene.hoverAtNDC(ndcX, ndcY);
+      } else if (activeCameraScene === "tree") {
+        const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
+        handCursorEl.classList.toggle("hover-hit", Boolean(hit));
+      }
+    },
+    onClearHover: () => {
+      handCursorEl.classList.remove("active", "hover-hit");
+      cakeScene.clearHover();
+    },
+    onZoom: (deltaZ) => {
+      if (activeCameraScene === "cake") {
+        cakeScene.zoomBy(deltaZ);
+      } else if (activeCameraScene === "tree") {
+        memoryTreeScene.zoomBy(deltaZ);
+      }
+    },
+    onBookNext: () => {
+      if (activeCameraScene === "book") {
         goToBookPage(currentBookPage + 1);
       }
-    } else if (mode === "tree") {
-      if (lightboxOverlay.classList.contains("active")) {
-        soundEngine.playClickBlink();
-        lightboxOverlay.classList.remove("active");
-        return;
+    },
+    onBookPrev: () => {
+      if (activeCameraScene === "book") {
+        goToBookPage(currentBookPage - 1);
       }
-      if (hoverNdc) {
-        const sx = (hoverNdc.x * 0.5 + 0.5) * window.innerWidth;
-        const sy = (-hoverNdc.y * 0.5 + 0.5) * window.innerHeight;
-        const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
-        if (hit && hit.src) {
-          openTreePhotoLightbox(hit.src, hit.caption || "", sx, sy);
+    },
+    onFistAction: (mode, hoverNdc) => {
+      if (mode === "cake") {
+        cakeScene.triggerBlow();
+      } else if (mode === "book") {
+        if (currentBookPage >= totalBookSheets - 1) {
+          transitionBookToTree();
+        } else {
+          goToBookPage(currentBookPage + 1);
+        }
+      } else if (mode === "tree") {
+        if (lightboxOverlay.classList.contains("active")) {
+          soundEngine.playClickBlink();
+          lightboxOverlay.classList.remove("active");
+          return;
+        }
+        if (hoverNdc) {
+          const sx = (hoverNdc.x * 0.5 + 0.5) * window.innerWidth;
+          const sy = (-hoverNdc.y * 0.5 + 0.5) * window.innerHeight;
+          const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
+          if (hit && hit.src) {
+            openTreePhotoLightbox(hit.src, hit.caption || "", sx, sy);
+          }
         }
       }
     }
-  }
-});
+  });
+
+  cameraToggleBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    soundEngine.playClickBlink();
+    userPreferredCamera = !cameraHand.isEnabled();
+    cameraHand.toggle();
+  });
+}
 
 function setCameraScene(mode) {
   activeCameraScene = mode;
   updateCameraLegend(mode);
   cameraHand.setSceneMode(mode);
 }
-
-cameraToggleBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  soundEngine.playClickBlink();
-  userPreferredCamera = !cameraHand.isEnabled();
-  cameraHand.toggle();
-});
 
 // 5. Logic nhập mã PIN 6 ô (2 2 1 2 0 5) bằng bàn phím số trên màn hình + bàn phím cứng
 pinCoverImgEl.src = USER_CONFIG.pinImageUrl || createCutePastelArtwork(0);
@@ -662,6 +684,7 @@ function unlockApp() {
   galaxyBgEl.classList.add("hidden");
   document.body.classList.remove("is-locked");
   bokehController.setMode("sky");
+  ensureFlipBookBuilt();
 
   setTimeout(() => {
     pinScreenEl.style.display = "none";

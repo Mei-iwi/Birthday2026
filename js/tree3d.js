@@ -418,19 +418,21 @@ export function createMemoryTreeScene({
     orbPivot.position.set(px, py, pz);
     orbPivot.scale.set(0.001, 0.001, 0.001);
 
-    const imgEl = new Image();
-    imgEl.crossOrigin = "anonymous";
     const orbSpriteMat = new THREE.SpriteMaterial({
       map: createCircularOrbPhotoTexture(null),
       transparent: true,
       opacity: 0.98,
       depthWrite: false
     });
-    imgEl.onload = () => {
-      orbSpriteMat.map.dispose();
-      orbSpriteMat.map = createCircularOrbPhotoTexture(imgEl);
+    const loadOrbImage = () => {
+      const imgEl = new Image();
+      imgEl.crossOrigin = "anonymous";
+      imgEl.onload = () => {
+        orbSpriteMat.map.dispose();
+        orbSpriteMat.map = createCircularOrbPhotoTexture(imgEl);
+      };
+      imgEl.src = photoItem.src;
     };
-    imgEl.src = photoItem.src;
 
     const orbSprite = new THREE.Sprite(orbSpriteMat);
     orbSprite.scale.set(0.86, 0.86, 1);
@@ -456,7 +458,8 @@ export function createMemoryTreeScene({
       glow: orbSprite,
       hitMesh: hitSphere,
       delay: 0.50 + idx * 0.05,
-      phase: Math.random() * Math.PI * 2
+      phase: Math.random() * Math.PI * 2,
+      loadOrbImage
     });
   }
 
@@ -501,8 +504,14 @@ export function createMemoryTreeScene({
   const raycaster = new THREE.Raycaster();
   const pointerNDC = new THREE.Vector2();
 
+  let orbImagesLoaded = false;
+
   function startGrow() {
     isActive = true;
+    if (!orbImagesLoaded) {
+      orbImagesLoaded = true;
+      photoOrbs.forEach((o) => o.loadOrbImage && o.loadOrbImage());
+    }
     growStartTime = performance.now();
     grassGroup.scale.set(0.001, 0.001, 0.001);
     trunkGroup.scale.set(1, 0.001, 1);

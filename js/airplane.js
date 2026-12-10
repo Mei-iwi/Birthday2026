@@ -17,14 +17,19 @@ export function initAirplaneFlyby(
   let height = 0;
   let rafId = null;
 
-  const planeImg = new Image();
-  planeImg.src = planeUrl;
+  let planeImg = null;
+  let loadedImgs = null;
 
-  const loadedImgs = photos.map((url) => {
-    const img = new Image();
-    img.src = url;
-    return img;
-  });
+  function ensureAssetsLoaded() {
+    if (planeImg) return;
+    planeImg = new Image();
+    planeImg.src = planeUrl;
+    loadedImgs = photos.map((url) => {
+      const img = new Image();
+      img.src = url;
+      return img;
+    });
+  }
 
   function resize() {
     width = canvas.width = window.innerWidth;
@@ -99,6 +104,7 @@ export function initAirplaneFlyby(
   }
 
   function startFlight() {
+    ensureAssetsLoaded();
     if (!isEnabled()) return;
     const fromLeft = Math.random() > 0.5;
     const flightType = Math.random() > 0.5 ? "diagonal" : "horizontal";
@@ -142,7 +148,7 @@ export function initAirplaneFlyby(
     }
 
     const planeSize = Math.max(82, Math.min(126, width * 0.16));
-    if (planeImg.complete && planeImg.naturalWidth > 0) {
+    if (planeImg && planeImg.complete && planeImg.naturalWidth > 0) {
       ctx.drawImage(planeImg, -planeSize / 2, -planeSize / 2, planeSize, planeSize);
     }
 

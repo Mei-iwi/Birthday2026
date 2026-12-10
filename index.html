@@ -15,12 +15,15 @@
     href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@500;600;700&display=swap"
     rel="stylesheet" />
 
+  <!-- Preconnect CDN & preload ảnh bìa PIN -->
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+  <link rel="preload" as="image" href="./images/pin-cover.jpg" />
+
   <!-- Stylesheet tách riêng -->
   <link rel="stylesheet" href="./styles/birthday.css" />
 
-  <!-- Three.js r128 & MediaPipe Hands qua CDN (chạy web tĩnh 100%) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <!-- Three.js r128 qua CDN (defer để không chặn render đầu; MediaPipe Hands tải lười khi bật camera) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
 </head>
 
 <body class="is-locked">
@@ -35,7 +38,7 @@
   <div class="pin-screen hidden" id="pin-screen">
     <div class="pin-card" id="pin-card">
       <div class="pin-left">
-        <img id="pin-cover-img" src="" alt="Birthday Cover" />
+        <img id="pin-cover-img" src="" alt="Birthday Cover" decoding="async" />
       </div>
       <div class="pin-right">
         <h2 class="pin-title">Happy Birthday Bé Bi!</h2>
