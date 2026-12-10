@@ -196,13 +196,14 @@ export function initAirplaneFlyby(
       ctx.save();
       ctx.translate(n.x, n.y);
       ctx.rotate(Math.sin(tNow * 0.0045 + n.idx * 0.9) * 0.09);
-      ctx.shadowColor = "rgba(140, 82, 102, 0.28)";
-      ctx.shadowBlur = 10;
+      ctx.fillStyle = "rgba(140, 82, 102, 0.2)";
+      ctx.beginPath();
+      ctx.roundRect(-imgW / 2 - 2, -imgH / 2 - 1, imgW + 8, imgH + 12, 5);
+      ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.roundRect(-imgW / 2 - 4, -imgH / 2 - 4, imgW + 8, imgH + 12, 5);
       ctx.fill();
-      ctx.shadowBlur = 0;
 
       if (img && img.complete && img.naturalWidth > 0) {
         const iw = img.naturalWidth;
@@ -219,15 +220,32 @@ export function initAirplaneFlyby(
     }
   }
 
+  let wasDirty = false;
+
   function loop(now) {
     rafId = requestAnimationFrame(loop);
-    ctx.clearRect(0, 0, width, height);
+    if (document.hidden) return;
 
     if (!isEnabled()) {
       flight = null;
       smokePuffs = [];
+      if (wasDirty) {
+        ctx.clearRect(0, 0, width, height);
+        wasDirty = false;
+      }
       return;
     }
+
+    if (!flight && smokePuffs.length === 0) {
+      if (wasDirty) {
+        ctx.clearRect(0, 0, width, height);
+        wasDirty = false;
+      }
+      return;
+    }
+
+    ctx.clearRect(0, 0, width, height);
+    wasDirty = true;
 
     // 1. Cập nhật máy bay & tạo khói
     if (flight) {

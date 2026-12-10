@@ -48,9 +48,10 @@ body {
   opacity: 0;
 }
 
-/* Ẩn tiêu đề & hướng dẫn bánh kem khi đang ở màn hình khóa PIN */
+/* Ẩn tiêu đề, hướng dẫn & nút camera khi đang ở màn hình khóa PIN */
 body.is-locked .main-title,
-body.is-locked .hint-text {
+body.is-locked .hint-text,
+body.is-locked .camera-toggle {
   opacity: 0 !important;
   pointer-events: none;
 }
@@ -410,8 +411,8 @@ body.is-locked .hint-text {
   }
 }
 
-/* Nút bật/tắt âm thanh tinh tế ở góc trên bên phải */
-.sound-toggle {
+/* Nút bật/tắt tương tác Camera tinh tế ở góc trên bên phải */
+.camera-toggle {
   position: fixed;
   top: 20px;
   right: 20px;
@@ -420,32 +421,146 @@ body.is-locked .hint-text {
   height: 44px;
   border-radius: 50%;
   border: 1.5px solid rgba(255, 255, 255, 0.8);
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(255, 250, 252, 0.88);
   color: var(--text-hint);
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><path d='M14 23.5 C14 23.5 5 17.5 5 10.8 C5 7.6 7.5 5.2 10.5 5.2 C12.4 5.2 13.5 6.2 14 7.3 C14.5 6.2 15.6 5.2 17.5 5.2 C20.5 5.2 23 7.6 23 10.8 C23 17.5 14 23.5 14 23.5 Z' fill='%23e63956' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/></svg>") 14 14, pointer;
   box-shadow: 0 4px 16px rgba(140, 109, 118, 0.16);
-  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
+  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.sound-toggle:hover {
+.camera-toggle:hover {
   background: rgba(255, 255, 255, 0.85);
   color: var(--accent);
   transform: scale(1.06);
 }
 
-.sound-toggle.active {
-  color: var(--accent);
+.camera-toggle.active {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 6px 20px rgba(230, 57, 86, 0.35);
 }
 
-.sound-toggle svg {
+.camera-toggle svg {
   width: 21px;
   height: 21px;
   fill: currentColor;
+}
+
+/* Khung xem trước Camera & hướng dẫn cử chỉ tay */
+.camera-preview {
+  position: fixed;
+  top: 72px;
+  right: 20px;
+  z-index: 38;
+  width: clamp(192px, 24vw, 232px);
+  border-radius: 16px;
+  overflow: visible;
+  background: rgba(255, 248, 251, 0.94);
+  border: 1.5px solid rgba(255, 182, 193, 0.9);
+  box-shadow: 0 10px 26px rgba(140, 82, 102, 0.22);
+  opacity: 0;
+  transform: translateY(-10px) scale(0.92);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.cam-floral {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  z-index: 2;
+}
+.cam-floral-tl {
+  top: -15px;
+  left: -15px;
+}
+.cam-floral-br {
+  bottom: -14px;
+  right: -14px;
+}
+.camera-preview.active {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.camera-preview video {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  transform: scaleX(-1);
+  display: block;
+  border-radius: 14px 14px 0 0;
+  background: #2b1020;
+}
+.camera-status {
+  margin: 6px 8px 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(255, 224, 234, 0.85);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #c9184a;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.camera-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding: 2px 8px 8px;
+}
+.legend-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 5px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(255, 182, 193, 0.55);
+  text-align: center;
+}
+.legend-item span {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #5c3b46;
+  line-height: 1.2;
+}
+.legend-item b {
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: #c9184a;
+  line-height: 1.2;
+}
+
+/* Điểm sáng thanh mảnh theo ngón tay trỏ khi di chuyển 1 ngón trên camera */
+.hand-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.85) 0%, rgba(255, 143, 171, 0.45) 60%, rgba(255, 143, 171, 0) 100%);
+  box-shadow: 0 0 14px rgba(255, 182, 193, 0.9), 0 0 24px rgba(230, 57, 86, 0.35);
+  pointer-events: none;
+  z-index: 39;
+  opacity: 0;
+  will-change: transform, opacity;
+  transition: opacity 0.18s ease;
+}
+.hand-cursor.active {
+  opacity: 1;
+}
+.hand-cursor.hover-hit {
+  border-color: #ffe066;
+  box-shadow: 0 0 16px rgba(255, 224, 102, 0.95), 0 0 28px rgba(255, 143, 171, 0.65);
 }
 
 /* Modal lời chúc */
@@ -935,11 +1050,16 @@ body.is-locked .hint-text {
     padding: 10px 24px;
     font-size: 0.92rem;
   }
-  .sound-toggle {
+  .camera-toggle {
     top: 14px;
     right: 14px;
     width: 40px;
     height: 40px;
+  }
+  .camera-preview {
+    top: 62px;
+    right: 12px;
+    width: 172px;
   }
 }
 

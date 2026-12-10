@@ -47,7 +47,7 @@ export function createBirthdayCakeScene({
   camera.lookAt(0, 0.7, 0);
 
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
-  const maxDpr = isMobile ? Math.min(window.devicePixelRatio, 1.35) : Math.min(window.devicePixelRatio, 2);
+  const maxDpr = isMobile ? Math.min(window.devicePixelRatio, 1.25) : Math.min(window.devicePixelRatio, 1.5);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: !isMobile,
@@ -454,16 +454,21 @@ export function createBirthdayCakeScene({
         float c = cos(swirlAngle);
         pos.xz = mat2(c, -s, s, c) * pos.xz;
 
-        // Tương tác gợn sóng lấp lánh khi rê chuột / chạm lướt qua bánh kem
+        // Hiệu ứng gợn sóng đồng tâm dịu mắt & ánh nhũ ngọc trai khi di chuyển tay/chuột chạm bánh
         float hoverBoost = 0.0;
         if (uHoverStrength > 0.01 && uConverge < 0.05 && uFountainActive < 0.5) {
           float d = distance(pos, uHoverPos);
-          if (d < 1.15) {
-            float influence = (1.0 - d / 1.15) * uHoverStrength;
-            vec3 pushDir = normalize(pos - uHoverPos + vec3(0.0, 0.25, 0.0));
-            pos += pushDir * influence * 0.22;
-            hoverBoost = influence;
-            vColor = mix(vColor, vec3(1.0, 0.85, 0.92), influence * 0.55);
+          if (d < 1.55) {
+            float falloff = (1.0 - d / 1.55) * uHoverStrength;
+            float wave = sin(d * 9.5 - uTime * 10.0);
+            vec3 radial = normalize(pos - uHoverPos + vec3(0.0001, 0.05, 0.0001));
+            // Gợn sóng nhẹ nhàng theo vòng đồng tâm chứ không làm vỡ khối bánh
+            pos += radial * (wave * 0.065 + 0.06) * falloff;
+            pos.y += max(0.0, wave) * 0.09 * falloff;
+            hoverBoost = falloff * (0.55 + 0.45 * max(0.0, wave));
+
+            vec3 pearlCol = mix(vec3(1.0, 0.86, 0.92), vec3(1.0, 1.0, 1.0), max(0.0, wave));
+            vColor = mix(vColor, pearlCol, hoverBoost * 0.72);
           }
         }
 
@@ -546,7 +551,7 @@ export function createBirthdayCakeScene({
         gl_Position = projectionMatrix * mvPosition;
 
         float twinkle = 0.88 + 0.14 * sin(uTime * 3.5 + aRandom * 20.0);
-        float sizeBoost = (uFountainActive > 0.0 && aRandom < 0.78) ? mix(1.0, 1.15, uTextMorph) : (1.0 + hoverBoost * 0.45);
+        float sizeBoost = (uFountainActive > 0.0 && aRandom < 0.78) ? mix(1.0, 1.15, uTextMorph) : (1.0 + hoverBoost * 0.65);
         gl_PointSize = (26.0 * aSize * sizeBoost * twinkle * uPixelRatio) / -mvPosition.z;
         vAlpha = alpha;
       }
@@ -734,6 +739,30 @@ export function createBirthdayCakeScene({
   });
   const windPoints = new THREE.Points(windGeo, windMat);
   scene.add(windPoints);
+
+  // Hạt bụi sao nhỏ lấp lánh bay nhẹ lên tại điểm chạm trên bánh kem
+  const TOUCH_SPARKLE_COUNT = 48;
+  const touchSparklePos = new Float32Array(TOUCH_SPARKLE_COUNT * 3);
+  const touchSparkleMeta = Array.from({ length: TOUCH_SPARKLE_COUNT }, () => ({
+    life: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0
+  }));
+  const touchSparkleGeo = new THREE.BufferGeometry();
+  touchSparkleGeo.setAttribute("position", new THREE.BufferAttribute(touchSparklePos, 3));
+  const touchSparkleMat = new THREE.PointsMaterial({
+    size: 0.09,
+    map: glowTex,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const touchSparkles = new THREE.Points(touchSparkleGeo, touchSparkleMat);
+  cakeGroup.add(touchSparkles);
+  let lastTouchSparkleSpawn = 0;
 
   let currentState = CAKE_STATE.ASSEMBLING;
   let stateStartTime = performance.now();
@@ -932,7 +961,48 @@ export function createBirthdayCakeScene({
     cakeMaterial.uniforms.uTime.value = elapsedSec;
 
     cakeMaterial.uniforms.uHoverStrength.value +=
-      (hoverTargetStrength - cakeMaterial.uniforms.uHoverStrength.value) * 0.12;
+      (hoverTargetStrength - cakeMaterial.uniforms.uHoverStrength.value) * 0.16;
+
+    // Sinh hạt bụi sao bay nhẹ lên tại vị trí đang chạm trên bánh
+    if (
+      cakeMaterial.uniforms.uHoverStrength.value > 0.25 &&
+      (currentState === CAKE_STATE.IDLE || currentState === CAKE_STATE.ASSEMBLING) &&
+      now - lastTouchSparkleSpawn > 55
+    ) {
+      lastTouchSparkleSpawn = now;
+      const slot = touchSparkleMeta.find((m) => m.life <= 0);
+      if (slot) {
+        const idx = touchSparkleMeta.indexOf(slot);
+        const hp = cakeMaterial.uniforms.uHoverPos.value;
+        touchSparklePos[idx * 3] = hp.x + (Math.random() - 0.5) * 0.35;
+        touchSparklePos[idx * 3 + 1] = hp.y + (Math.random() - 0.5) * 0.15;
+        touchSparklePos[idx * 3 + 2] = hp.z + (Math.random() - 0.5) * 0.35;
+        slot.vx = (Math.random() - 0.5) * 0.012;
+        slot.vy = 0.016 + Math.random() * 0.018;
+        slot.vz = (Math.random() - 0.5) * 0.012;
+        slot.life = 1.0;
+      }
+    }
+
+    let hasSparkles = false;
+    for (let i = 0; i < TOUCH_SPARKLE_COUNT; i++) {
+      const m = touchSparkleMeta[i];
+      if (m.life > 0) {
+        hasSparkles = true;
+        touchSparklePos[i * 3] += m.vx;
+        touchSparklePos[i * 3 + 1] += m.vy;
+        touchSparklePos[i * 3 + 2] += m.vz;
+        m.life -= 0.035;
+        if (m.life <= 0) {
+          touchSparklePos[i * 3 + 1] = -999;
+        }
+      } else {
+        touchSparklePos[i * 3 + 1] = -999;
+      }
+    }
+    if (hasSparkles) {
+      touchSparkleGeo.attributes.position.needsUpdate = true;
+    }
 
     camera.position.z +=
       ((currentState === CAKE_STATE.IDLE || currentState === CAKE_STATE.ASSEMBLING ? targetCamZ : baseCamZ) -
@@ -1138,6 +1208,35 @@ export function createBirthdayCakeScene({
     startAssemble,
     blowOut,
     finishFountain,
+    rotateBy(dRotY, dRotX) {
+      if (currentState !== CAKE_STATE.IDLE && currentState !== CAKE_STATE.ASSEMBLING) return;
+      targetRotY += dRotY;
+      targetRotX = Math.max(-0.35, Math.min(0.45, targetRotX + dRotX));
+    },
+    hoverAtNDC(ndcX, ndcY) {
+      if (currentState !== CAKE_STATE.IDLE && currentState !== CAKE_STATE.ASSEMBLING) return;
+      pointerNDC.set(ndcX, ndcY);
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObject(hitMesh);
+      if (hits.length > 0) {
+        const localPt = cakeGroup.worldToLocal(hits[0].point.clone());
+        cakeMaterial.uniforms.uHoverPos.value.copy(localPt);
+        hoverTargetStrength = 1.0;
+      } else {
+        hoverTargetStrength = 0.0;
+      }
+    },
+    clearHover() {
+      hoverTargetStrength = 0.0;
+    },
+    zoomBy(deltaZ) {
+      if (currentState !== CAKE_STATE.IDLE && currentState !== CAKE_STATE.ASSEMBLING) return;
+      targetCamZ = Math.max(5.8, Math.min(17.5, targetCamZ + deltaZ));
+    },
+    triggerBlow() {
+      if (currentState === CAKE_STATE.ASSEMBLING && performance.now() - stateStartTime < 1800) return;
+      startBlowApproach();
+    },
     dispose() {
       if (rafId) cancelAnimationFrame(rafId);
       container.removeEventListener("pointerdown", handlePointerDown);
@@ -1154,6 +1253,8 @@ export function createBirthdayCakeScene({
       flameMat.dispose();
       smokeGeo.dispose();
       smokeMat.dispose();
+      touchSparkleGeo.dispose();
+      touchSparkleMat.dispose();
       faceGeo.dispose();
       faceMat.dispose();
       windGeo.dispose();

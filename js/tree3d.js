@@ -96,7 +96,7 @@ export function createMemoryTreeScene({
   camera.lookAt(0, 1.35, 0);
 
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
-  const maxDpr = isMobile ? Math.min(window.devicePixelRatio, 1.35) : Math.min(window.devicePixelRatio, 2);
+  const maxDpr = isMobile ? Math.min(window.devicePixelRatio, 1.25) : Math.min(window.devicePixelRatio, 1.5);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: !isMobile,
@@ -133,7 +133,7 @@ export function createMemoryTreeScene({
   });
   grassGroup.add(new THREE.Mesh(grassDiscGeo, grassDiscMat));
 
-  const GRASS_COUNT = isMobile ? 1600 : 4200;
+  const GRASS_COUNT = isMobile ? 1200 : 2400;
   const grassPos = new Float32Array(GRASS_COUNT * 3);
   const grassCol = new Float32Array(GRASS_COUNT * 3);
   const gColors = [
@@ -219,7 +219,7 @@ export function createMemoryTreeScene({
   });
 
   // 3. Tán lá cực dày và đậm sắc hồng đỏ (giảm số lượng hợp lý trên di động để giữ 60 FPS)
-  const FOLIAGE_COUNT = isMobile ? 13500 : 34000;
+  const FOLIAGE_COUNT = isMobile ? 10500 : 20000;
   const folPos = new Float32Array(FOLIAGE_COUNT * 3);
   const folCol = new Float32Array(FOLIAGE_COUNT * 3);
   const folDelay = new Float32Array(FOLIAGE_COUNT);
@@ -696,6 +696,39 @@ export function createMemoryTreeScene({
   return {
     startGrow,
     stop,
+    rotateBy(dRotY, dRotX) {
+      if (!isActive) return;
+      targetRotY += dRotY;
+      targetRotX = Math.max(-0.22, Math.min(0.32, targetRotX + dRotX));
+    },
+    zoomBy(deltaZ) {
+      if (!isActive) return;
+      targetCamZ = Math.max(7.2, Math.min(21.5, targetCamZ + deltaZ));
+    },
+    findOrbAtScreen(clientX, clientY) {
+      if (!isActive) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const hitRadiusPx = isMobile ? 56 : 48;
+      let bestOrb = null;
+      let bestScore = Infinity;
+
+      for (const o of photoOrbs) {
+        o.pivot.getWorldPosition(tmpProjVec);
+        tmpProjVec.project(camera);
+        if (tmpProjVec.z > 1) continue;
+        const sx = rect.left + (tmpProjVec.x * 0.5 + 0.5) * rect.width;
+        const sy = rect.top + (-tmpProjVec.y * 0.5 + 0.5) * rect.height;
+        const d = Math.hypot(sx - clientX, sy - clientY);
+        if (d <= hitRadiusPx) {
+          const score = d + tmpProjVec.z * 12;
+          if (score < bestScore) {
+            bestScore = score;
+            bestOrb = o;
+          }
+        }
+      }
+      return bestOrb ? bestOrb.glow.userData : null;
+    },
     dispose() {
       if (rafId) cancelAnimationFrame(rafId);
       container.removeEventListener("pointerdown", handlePointerDown);

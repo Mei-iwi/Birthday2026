@@ -563,7 +563,15 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
     }
   }
 
+  let lastFrameTime = 0;
+
   function loop(t) {
+    rafId = requestAnimationFrame(loop);
+    if (document.hidden) return;
+    const needsFullFps = Boolean(activeSwirlVortex || activeStarPortal || sparkles.length > 0);
+    if (!needsFullFps && t - lastFrameTime < 32) return;
+    lastFrameTime = t;
+
     ctx.clearRect(0, 0, width, height);
 
     if (mode === "galaxy") {
@@ -660,10 +668,8 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
         ctx.arc(vx, vy, vp.size * (0.6 + 0.6 * (1 - p)), 0, Math.PI * 2);
         ctx.fill();
       }
-      if (p >= 1) activeSwirlVortex = null;
+    if (p >= 1) activeSwirlVortex = null;
     }
-
-    rafId = requestAnimationFrame(loop);
   }
 
   rafId = requestAnimationFrame(loop);

@@ -5,6 +5,7 @@ import { initBokeh } from "./bokeh.js";
 import { createBirthdayCakeScene } from "./cake3d.js";
 import { createMemoryTreeScene } from "./tree3d.js";
 import { initAirplaneFlyby } from "./airplane.js";
+import { initCameraHandControl } from "./cameraHand.js";
 
 /* =========================================================================
    ĐIỂM KHỞI CHẠY CHÍNH - KẾT NỐI UI, ÂM THANH, BÁNH 3D, MODAL & POLAROID
@@ -24,9 +25,13 @@ const threeContainer = document.getElementById("three-container");
 const mainTitleEl = document.getElementById("main-title");
 const hintEl = document.getElementById("hint-text");
 
-const soundToggleBtn = document.getElementById("sound-toggle");
-const iconSoundOn = document.getElementById("icon-sound-on");
-const iconSoundOff = document.getElementById("icon-sound-off");
+const cameraToggleBtn = document.getElementById("camera-toggle");
+const iconCamOn = document.getElementById("icon-cam-on");
+const iconCamOff = document.getElementById("icon-cam-off");
+const cameraPreviewEl = document.getElementById("camera-preview");
+const cameraVideoEl = document.getElementById("camera-video");
+const cameraStatusEl = document.getElementById("camera-status");
+const handCursorEl = document.getElementById("hand-cursor");
 
 const gallerySection = document.getElementById("gallery-section");
 const burstStageEl = document.getElementById("burst-stage");
@@ -101,17 +106,10 @@ const bokehController = initBokeh(bokehCanvas, {
   }
 });
 
-// 2. Khởi tạo bộ tổng hợp âm thanh Blink Blink + phụ đề lời bài hát
+// 2. Khởi tạo bộ tổng hợp âm thanh Blink Blink + phụ đề lời bài hát (tự động phát, không cần nút loa)
 const soundEngine = new BlinkSoundEngine(
   (enabled) => {
-    if (enabled) {
-      soundToggleBtn.classList.add("active");
-      iconSoundOn.style.display = "block";
-      iconSoundOff.style.display = "none";
-    } else {
-      soundToggleBtn.classList.remove("active");
-      iconSoundOn.style.display = "none";
-      iconSoundOff.style.display = "block";
+    if (!enabled) {
       lyricSubtitleEl.classList.remove("visible");
     }
   },
@@ -140,12 +138,6 @@ function unlockAudioOnFirstGesture() {
 window.addEventListener("pointerdown", unlockAudioOnFirstGesture, { passive: true });
 window.addEventListener("click", unlockAudioOnFirstGesture, { passive: true });
 window.addEventListener("keydown", unlockAudioOnFirstGesture, { passive: true });
-
-soundToggleBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  audioUnlocked = true;
-  soundEngine.toggle();
-});
 
 // 3. Quyển sách 3D hiệu ứng lật trang, cây kỷ niệm 3D & hiệu ứng bung ảnh
 let galleryBurstTimer = null;
@@ -177,26 +169,31 @@ function returnToCakeFromGallery() {
   memoryTreeScene.stop();
   soundEngine.playClickBlink();
   gallerySection.classList.remove("active");
+  setCameraScene("cake");
   cakeScene.startAssemble();
 }
 
 const lightboxCardEl = document.getElementById("lightbox-card");
 
+function openTreePhotoLightbox(src, caption, clientX, clientY) {
+  soundEngine.playClickBlink();
+  const dx = (clientX ?? window.innerWidth / 2) - window.innerWidth / 2;
+  const dy = (clientY ?? window.innerHeight / 2) - window.innerHeight / 2;
+  lightboxCardEl.style.setProperty("--spot-dx", `${dx}px`);
+  lightboxCardEl.style.setProperty("--spot-dy", `${dy}px`);
+
+  lightboxImg.src = src;
+  lightboxCaption.textContent = caption;
+  lightboxOverlay.classList.remove("active");
+  void lightboxOverlay.offsetWidth;
+  lightboxOverlay.classList.add("active");
+}
+
 const memoryTreeScene = createMemoryTreeScene({
   container: memoryTreeContainerEl,
   photos: resolvedPhotos,
   onPhotoClick: (src, caption, clientX, clientY) => {
-    soundEngine.playClickBlink();
-    const dx = (clientX ?? window.innerWidth / 2) - window.innerWidth / 2;
-    const dy = (clientY ?? window.innerHeight / 2) - window.innerHeight / 2;
-    lightboxCardEl.style.setProperty("--spot-dx", `${dx}px`);
-    lightboxCardEl.style.setProperty("--spot-dy", `${dy}px`);
-
-    lightboxImg.src = src;
-    lightboxCaption.textContent = caption;
-    lightboxOverlay.classList.remove("active");
-    void lightboxOverlay.offsetWidth;
-    lightboxOverlay.classList.add("active");
+    openTreePhotoLightbox(src, caption, clientX, clientY);
   }
 });
 
@@ -316,6 +313,10 @@ function transitionBookToTree() {
     galleryFooterEl.classList.add("corner");
     memoryTreeContainerEl.classList.add("visible");
     memoryTreeScene.startGrow();
+    setCameraScene("tree");
+    if (userPreferredCamera && !cameraHand.isEnabled()) {
+      cameraHand.enable();
+    }
   }, 960);
 }
 
@@ -453,6 +454,10 @@ function openGallery() {
     galleryConvergeTimer = setTimeout(() => {
       burstStageEl.innerHTML = "";
       flipbookStageEl.classList.add("visible");
+      setCameraScene("book");
+      if (userPreferredCamera && !cameraHand.isEnabled()) {
+        cameraHand.enable();
+      }
     }, 550);
   }, 1150);
 }
@@ -477,10 +482,15 @@ const cakeScene = createBirthdayCakeScene({
     hintEl.classList.remove("hidden");
     hintEl.classList.add("visible");
     soundEngine.playAssembleSFX();
+    setCameraScene("cake");
+    if (userPreferredCamera && !cameraHand.isEnabled()) {
+      cameraHand.enable();
+    }
   },
   onBlowOut: () => {
     isOnCake = false;
     clearCloudWishes();
+    cameraHand.disable();
     mainTitleEl.classList.add("hidden");
     hintEl.classList.remove("visible");
     hintEl.classList.add("hidden");
@@ -499,6 +509,133 @@ const cakeScene = createBirthdayCakeScene({
 });
 
 btnBackCake.addEventListener("click", returnToCakeFromGallery);
+
+// 5. Khởi tạo tương tác Camera (MediaPipe Hands) thay cho nút loa ở góc trên bên phải
+let activeCameraScene = "cake";
+let userPreferredCamera = false;
+const cameraLegendEl = cameraPreviewEl?.querySelector(".camera-legend");
+
+function updateCameraLegend(mode) {
+  if (!cameraLegendEl) return;
+  if (mode === "book") {
+    cameraLegendEl.innerHTML = `
+      <div class="legend-item"><span>Vẫy trái/phải</span><b>Lật trang</b></div>
+      <div class="legend-item"><span>Nắm (cuối)</span><b>Đi tiếp</b></div>
+    `;
+  } else if (mode === "tree") {
+    cameraLegendEl.innerHTML = `
+      <div class="legend-item"><span>5 ngón</span><b>Xoay cây</b></div>
+      <div class="legend-item"><span>2 ngón</span><b>Phóng to/nhỏ</b></div>
+      <div class="legend-item"><span>1 ngón</span><b>Chỉ ảnh</b></div>
+      <div class="legend-item"><span>Nắm tay</span><b>Mở / Đóng</b></div>
+    `;
+  } else {
+    cameraLegendEl.innerHTML = `
+      <div class="legend-item"><span>5 ngón</span><b>Xoay bánh</b></div>
+      <div class="legend-item"><span>2 ngón</span><b>Phóng to/nhỏ</b></div>
+      <div class="legend-item"><span>1 ngón</span><b>Chạm bánh</b></div>
+      <div class="legend-item"><span>Nắm tay</span><b>Thổi nến</b></div>
+    `;
+  }
+}
+
+const cameraHand = initCameraHandControl({
+  videoEl: cameraVideoEl,
+  onToggleChange: (active) => {
+    if (active) {
+      cameraToggleBtn.classList.add("active");
+      cameraPreviewEl.classList.add("active");
+      iconCamOn.style.display = "block";
+      iconCamOff.style.display = "none";
+    } else {
+      cameraToggleBtn.classList.remove("active");
+      cameraPreviewEl.classList.remove("active");
+      iconCamOn.style.display = "none";
+      iconCamOff.style.display = "block";
+    }
+  },
+  onStatusChange: (text) => {
+    cameraStatusEl.textContent = text;
+  },
+  onRotate: (dRotY, dRotX) => {
+    if (activeCameraScene === "cake") {
+      cakeScene.rotateBy(dRotY, dRotX);
+    } else if (activeCameraScene === "tree") {
+      memoryTreeScene.rotateBy(dRotY, dRotX);
+    }
+  },
+  onHover: (ndcX, ndcY) => {
+    const sx = (ndcX * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-ndcY * 0.5 + 0.5) * window.innerHeight;
+    handCursorEl.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%) scale(1)`;
+    handCursorEl.classList.add("active");
+    if (activeCameraScene === "cake") {
+      cakeScene.hoverAtNDC(ndcX, ndcY);
+    } else if (activeCameraScene === "tree") {
+      const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
+      handCursorEl.classList.toggle("hover-hit", Boolean(hit));
+    }
+  },
+  onClearHover: () => {
+    handCursorEl.classList.remove("active", "hover-hit");
+    cakeScene.clearHover();
+  },
+  onZoom: (deltaZ) => {
+    if (activeCameraScene === "cake") {
+      cakeScene.zoomBy(deltaZ);
+    } else if (activeCameraScene === "tree") {
+      memoryTreeScene.zoomBy(deltaZ);
+    }
+  },
+  onBookNext: () => {
+    if (activeCameraScene === "book") {
+      goToBookPage(currentBookPage + 1);
+    }
+  },
+  onBookPrev: () => {
+    if (activeCameraScene === "book") {
+      goToBookPage(currentBookPage - 1);
+    }
+  },
+  onFistAction: (mode, hoverNdc) => {
+    if (mode === "cake") {
+      cakeScene.triggerBlow();
+    } else if (mode === "book") {
+      if (currentBookPage >= totalBookSheets - 1) {
+        transitionBookToTree();
+      } else {
+        goToBookPage(currentBookPage + 1);
+      }
+    } else if (mode === "tree") {
+      if (lightboxOverlay.classList.contains("active")) {
+        soundEngine.playClickBlink();
+        lightboxOverlay.classList.remove("active");
+        return;
+      }
+      if (hoverNdc) {
+        const sx = (hoverNdc.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-hoverNdc.y * 0.5 + 0.5) * window.innerHeight;
+        const hit = memoryTreeScene.findOrbAtScreen(sx, sy);
+        if (hit && hit.src) {
+          openTreePhotoLightbox(hit.src, hit.caption || "", sx, sy);
+        }
+      }
+    }
+  }
+});
+
+function setCameraScene(mode) {
+  activeCameraScene = mode;
+  updateCameraLegend(mode);
+  cameraHand.setSceneMode(mode);
+}
+
+cameraToggleBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  soundEngine.playClickBlink();
+  userPreferredCamera = !cameraHand.isEnabled();
+  cameraHand.toggle();
+});
 
 // 5. Logic nhập mã PIN 6 ô (2 2 1 2 0 5) bằng bàn phím số trên màn hình + bàn phím cứng
 pinCoverImgEl.src = USER_CONFIG.pinImageUrl || createCutePastelArtwork(0);
