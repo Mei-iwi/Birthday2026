@@ -25,7 +25,7 @@
   <link rel="preload" as="image" href="./images/pin-cover.jpg" />
 
   <!-- Stylesheet tách riêng -->
-  <link rel="stylesheet" href="./styles/birthday.css" />
+  <link rel="stylesheet" href="./styles/birthday.css?v=4" />
 
   <!-- Three.js r128 qua CDN (defer để không chặn render đầu; MediaPipe Hands tải lười khi bật camera) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
@@ -77,14 +77,51 @@
   <!-- Tiêu đề chính -->
   <h1 class="main-title" id="main-title">Happy Birthday Bé Bi!</h1>
 
-  <!-- Nút bật/tắt tương tác Camera ở góc trên bên phải -->
+  <!-- Nút bật/tắt tương tác Camera (icon bông hoa nhiều màu sắc) ở góc trên bên phải -->
   <button class="camera-toggle" id="camera-toggle" aria-label="Bật hoặc tắt tương tác Camera" title="Tương tác Camera">
-    <svg id="icon-cam-on" viewBox="0 0 24 24" style="display:none;">
-      <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z" />
+    <svg id="icon-cam-on" viewBox="0 0 32 32" style="display:none;">
+      <defs>
+        <radialGradient id="petalOnGrad" cx="50%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#ffd6e4" />
+          <stop offset="55%" stop-color="#ff6b98" />
+          <stop offset="100%" stop-color="#e63956" />
+        </radialGradient>
+        <radialGradient id="centerOnGrad" cx="40%" cy="40%" r="60%">
+          <stop offset="0%" stop-color="#fff3b0" />
+          <stop offset="60%" stop-color="#ffd166" />
+          <stop offset="100%" stop-color="#f77f00" />
+        </radialGradient>
+      </defs>
+      <path d="M5 22 C8 16 12 15 15 18 C11 21 8 22 5 22 Z" fill="#52b788" />
+      <path d="M27 22 C24 16 20 15 17 18 C21 21 24 22 27 22 Z" fill="#74c69d" />
+      <g fill="url(#petalOnGrad)" stroke="#ffffff" stroke-width="0.7">
+        <ellipse cx="16" cy="7.5" rx="4.2" ry="5.6" />
+        <ellipse cx="16" cy="7.5" rx="4.2" ry="5.6" transform="rotate(72 16 16)" />
+        <ellipse cx="16" cy="7.5" rx="4.2" ry="5.6" transform="rotate(144 16 16)" />
+        <ellipse cx="16" cy="7.5" rx="4.2" ry="5.6" transform="rotate(216 16 16)" />
+        <ellipse cx="16" cy="7.5" rx="4.2" ry="5.6" transform="rotate(288 16 16)" />
+      </g>
+      <circle cx="16" cy="16" r="4.1" fill="url(#centerOnGrad)" stroke="#fff8e7" stroke-width="0.9" />
+      <circle cx="14.6" cy="14.6" r="1.1" fill="#ffffff" opacity="0.85" />
     </svg>
-    <svg id="icon-cam-off" viewBox="0 0 24 24">
-      <path
-        d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z" />
+    <svg id="icon-cam-off" viewBox="0 0 32 32">
+      <defs>
+        <radialGradient id="petalOffGrad" cx="50%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#fff0f5" />
+          <stop offset="60%" stop-color="#ffb3c6" />
+          <stop offset="100%" stop-color="#ff758f" />
+        </radialGradient>
+      </defs>
+      <path d="M5.5 22 C8.5 16.5 12 15.5 15 18.2 C11.5 21 8.5 22 5.5 22 Z" fill="#95d5b2" />
+      <path d="M26.5 22 C23.5 16.5 20 15.5 17 18.2 C20.5 21 23.5 22 26.5 22 Z" fill="#b7e4c7" />
+      <g fill="url(#petalOffGrad)" stroke="#ff8fab" stroke-width="0.65">
+        <ellipse cx="16" cy="8" rx="4" ry="5.3" />
+        <ellipse cx="16" cy="8" rx="4" ry="5.3" transform="rotate(72 16 16)" />
+        <ellipse cx="16" cy="8" rx="4" ry="5.3" transform="rotate(144 16 16)" />
+        <ellipse cx="16" cy="8" rx="4" ry="5.3" transform="rotate(216 16 16)" />
+        <ellipse cx="16" cy="8" rx="4" ry="5.3" transform="rotate(288 16 16)" />
+      </g>
+      <circle cx="16" cy="16" r="3.8" fill="#ffe066" stroke="#fff3b0" stroke-width="0.8" />
     </svg>
   </button>
 
@@ -127,6 +164,28 @@
   <!-- Khung render Three.js -->
   <div id="three-container"></div>
 
+  <!-- Cuốn lịch 3D đặt nghiêng lật tới Tháng 12 & đánh dấu ngày 22 trước khi hiện chữ -->
+  <div class="calendar-stage" id="calendar-stage" aria-hidden="true">
+    <div class="calendar-3d" id="calendar-3d">
+      <div class="calendar-rings">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <div class="calendar-body">
+        <div class="calendar-header">
+          <span class="calendar-year">2026</span>
+          <span class="calendar-month" id="calendar-month-label">Tháng 1</span>
+        </div>
+        <div class="calendar-weekdays">
+          <span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span>
+        </div>
+        <div class="calendar-grid" id="calendar-grid"></div>
+      </div>
+      <div class="calendar-flip-leaf" id="calendar-flip-leaf">
+        <div class="calendar-leaf-month" id="calendar-leaf-month">Tháng 1</div>
+      </div>
+    </div>
+  </div>
+
   <!-- Canvas máy bay có người lái kéo ảnh & vẽ khói trái tim né bánh kem -->
   <canvas id="plane-canvas"></canvas>
 
@@ -163,7 +222,7 @@
   </div>
 
   <!-- Entry point ES Module -->
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/main.js?v=9"></script>
 </body>
 
 </html>

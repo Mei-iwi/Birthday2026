@@ -563,6 +563,58 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
     }
   }
 
+  const christmasStars = Array.from({ length: 185 }, (_, idx) => ({
+    rx: Math.random(),
+    ry: Math.random() * 0.87,
+    r: 0.7 + Math.random() * 1.9,
+    phase: Math.random() * Math.PI * 2,
+    speed: 0.0014 + Math.random() * 0.0028,
+    tint: idx % 5 === 0 ? "255, 224, 130" : idx % 7 === 0 ? "168, 238, 255" : "255, 255, 255",
+    isBright: idx % 14 === 0
+  }));
+
+  function drawSnow(t) {
+    // 1. Bầu trời đêm đầy sao lấp lánh (thay cho tuyết rơi)
+    for (const st of christmasStars) {
+      const sx = st.rx * width;
+      const sy = st.ry * height;
+      const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * st.speed + st.phase));
+
+      ctx.fillStyle = `rgba(${st.tint}, ${tw * 0.9})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (st.isBright) {
+        const arm = st.r * (2.6 + tw * 1.6);
+        ctx.strokeStyle = `rgba(${st.tint}, ${tw * 0.65})`;
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(sx - arm, sy);
+        ctx.lineTo(sx + arm, sy);
+        ctx.moveTo(sx, sy - arm);
+        ctx.lineTo(sx, sy + arm);
+        ctx.stroke();
+      }
+    }
+
+    // 2. Đồi tuyết trắng mềm mại ở chân màn hình (giống ảnh mẫu)
+    const baseY = height * 0.88;
+    ctx.save();
+    const snowGrad = ctx.createLinearGradient(0, baseY - 24, 0, height);
+    snowGrad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+    snowGrad.addColorStop(1, "rgba(232, 244, 255, 1)");
+    ctx.fillStyle = snowGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, baseY);
+    ctx.bezierCurveTo(width * 0.28, baseY - 34, width * 0.62, baseY + 26, width, baseY - 14);
+    ctx.lineTo(width, height);
+    ctx.lineTo(0, height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   let lastFrameTime = 0;
 
   function loop(t) {
@@ -576,6 +628,8 @@ export function initBokeh(canvas, { initialMode = "galaxy", onStarClick, onCloud
 
     if (mode === "galaxy") {
       drawGalaxy(t);
+    } else if (mode === "snow") {
+      drawSnow(t);
     } else {
       // 1. Cập nhật & vẽ mây trôi tương tác
       for (const c of clouds) {

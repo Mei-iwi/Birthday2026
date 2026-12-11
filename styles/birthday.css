@@ -323,6 +323,20 @@ body.is-locked .camera-toggle {
   pointer-events: none;
 }
 
+/* Giữ canvas cây thông phía trên canvas hiệu ứng máy bay ở chế độ Giáng Sinh. */
+body.christmas-mode #three-container {
+  z-index: 4;
+}
+
+body.christmas-mode #three-container canvas {
+  position: absolute;
+  inset: 0;
+}
+
+body.christmas-mode #plane-canvas {
+  z-index: 3;
+}
+
 /* Tiêu đề chính cố định phía trên (~7%) */
 .main-title {
   position: fixed;
@@ -371,6 +385,270 @@ body.is-locked .camera-toggle {
 }
 
 /* Dòng hướng dẫn phía dưới (~6%) */
+/* Cuốn lịch 3D đặt nghiêng vừa, lật tới Tháng 12 & điểm ngày 22 trước khi chuyển sang chữ */
+.calendar-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.88) translateY(20px);
+  transition: opacity 0.55s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.calendar-stage.visible {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+.calendar-stage.exit {
+  opacity: 0;
+  transform: scale(1.12) translateY(-28px) rotateX(10deg);
+  transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.55, 0, 0.45, 1);
+}
+
+.calendar-3d {
+  position: relative;
+  width: clamp(248px, 64vw, 316px);
+  padding-top: 14px;
+  perspective: 1200px;
+  transform-style: preserve-3d;
+  transform: perspective(1300px) rotateX(16deg) rotateY(-9deg) rotateZ(-2deg);
+  filter: drop-shadow(0 22px 34px rgba(140, 82, 102, 0.28));
+}
+
+.calendar-rings {
+  position: absolute;
+  top: 2px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  justify-content: space-between;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.calendar-rings span {
+  width: 11px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff 0%, #f4b6c8 60%, #c96480 100%);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 3px 6px rgba(140, 82, 102, 0.25);
+}
+
+.calendar-body {
+  position: relative;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffafd 0%, #fff2f6 100%);
+  border: 2px solid rgba(255, 182, 193, 0.9);
+  overflow: hidden;
+  padding-bottom: 12px;
+  box-shadow: inset 0 -6px 0 #ffd6e2;
+}
+
+.calendar-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 20px 18px 12px;
+  background: linear-gradient(135deg, #ff8fab 0%, #e63956 100%);
+  color: #ffffff;
+}
+
+.calendar-year {
+  font-size: 0.85rem;
+  font-weight: 700;
+  opacity: 0.9;
+  letter-spacing: 0.08em;
+}
+
+.calendar-month {
+  font-family: "Dancing Script", cursive, sans-serif;
+  font-size: 1.75rem;
+  font-weight: 700;
+  text-shadow: 0 2px 6px rgba(120, 20, 48, 0.25);
+}
+
+.calendar-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding: 10px 12px 4px;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #b85d76;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  padding: 2px 12px 6px;
+}
+
+.cal-day {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #5c3b46;
+  border-radius: 50%;
+}
+
+.cal-day.is-empty {
+  visibility: hidden;
+}
+
+.cal-day.is-target-22 {
+  font-weight: 700;
+}
+
+.cal-day.is-target-22.marked {
+  color: #ffffff;
+  background: linear-gradient(135deg, #ff4d6d, #e63956);
+  box-shadow: 0 0 0 4px rgba(255, 143, 171, 0.45), 0 0 18px rgba(230, 57, 86, 0.65);
+  animation: calDayMarkPop 0.55s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+@keyframes calDayMarkPop {
+  0% {
+    transform: scale(0.75);
+  }
+
+  60% {
+    transform: scale(1.26);
+  }
+
+  100% {
+    transform: scale(1.1);
+  }
+}
+
+.calendar-flip-leaf {
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffeef3 0%, #ffd9e5 100%);
+  border: 2px solid rgba(255, 182, 193, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: top center;
+  backface-visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.calendar-leaf-month {
+  font-family: "Dancing Script", cursive, sans-serif;
+  font-size: 2.1rem;
+  font-weight: 700;
+  color: #c9184a;
+}
+
+@keyframes calLeafFlipUp {
+  0% {
+    opacity: 0.96;
+    transform: rotateX(0deg) scaleY(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: rotateX(118deg) scaleY(0.85);
+  }
+}
+
+.calendar-flip-leaf.flipping {
+  animation: calLeafFlipUp 0.28s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Tờ lịch xé rời bung bay xung quanh mượt mà */
+.calendar-torn-sheet {
+  position: absolute;
+  width: clamp(220px, 56vw, 280px);
+  height: clamp(220px, 52vw, 270px);
+  border-radius: 6px 6px 18px 18px;
+  background: linear-gradient(180deg, #fffafd 0%, #ffeef4 100%);
+  border: 1.5px solid rgba(255, 182, 193, 0.9);
+  border-top: 2.5px dashed rgba(230, 57, 86, 0.55);
+  box-shadow: 0 14px 30px rgba(140, 82, 102, 0.22);
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 6;
+  opacity: 0.96;
+  will-change: transform, opacity;
+  transform: perspective(1200px) translate3d(0px, 8px, 24px) rotateX(14deg) rotateY(-8deg) rotateZ(-2deg) scale(1);
+  transition:
+    transform 0.85s cubic-bezier(0.08, 0.92, 0.22, 1),
+    opacity 0.55s ease-out;
+}
+.calendar-torn-sheet.is-tearing {
+  opacity: 0.9;
+  transform:
+    perspective(1200px)
+    translate3d(var(--tx, 260px), var(--ty, -160px), 10px)
+    rotateX(var(--rx, 24deg))
+    rotateY(var(--ry, -22deg))
+    rotateZ(var(--rz, 24deg))
+    scale(var(--sc, 0.62));
+}
+.torn-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+  background: linear-gradient(135deg, #ff8fab 0%, #e63956 100%);
+  color: #ffffff;
+}
+.torn-header span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  opacity: 0.9;
+}
+.torn-header b {
+  font-family: "Dancing Script", cursive, sans-serif;
+  font-size: 1.55rem;
+  font-weight: 700;
+}
+.torn-lines {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  padding: 18px 16px;
+}
+.torn-lines span {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 182, 193, 0.38);
+}
+
+/* Chế độ ẩn Giáng Sinh (nhập PIN 251226) */
+body.christmas-mode {
+  background: radial-gradient(ellipse at 50% 25%, #163052 0%, #09172e 58%, #040b18 100%);
+}
+
+body.christmas-mode .main-title {
+  color: #fffbe6;
+  -webkit-text-fill-color: #fffbe6;
+  text-shadow: 0 2px 14px rgba(255, 209, 102, 0.7), 0 0 28px rgba(114, 239, 221, 0.45);
+}
+
+body.christmas-mode .hint-text {
+  color: #163052;
+  text-shadow: none;
+  font-weight: 700;
+}
+
 .hint-text {
   position: fixed;
   bottom: 6%;
@@ -431,6 +709,17 @@ body.is-locked .camera-toggle {
   transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
+.camera-toggle svg {
+  width: 28px;
+  height: 28px;
+  transition: transform 0.25s ease;
+}
+
+.camera-toggle:hover svg,
+.camera-toggle.active svg {
+  transform: scale(1.08) rotate(8deg);
+}
+
 .camera-toggle:hover {
   background: rgba(255, 255, 255, 0.85);
   color: var(--accent);
@@ -467,6 +756,7 @@ body.is-locked .camera-toggle {
   pointer-events: none;
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
+
 .cam-floral {
   position: absolute;
   width: 40px;
@@ -474,18 +764,22 @@ body.is-locked .camera-toggle {
   pointer-events: none;
   z-index: 2;
 }
+
 .cam-floral-tl {
   top: -15px;
   left: -15px;
 }
+
 .cam-floral-br {
   bottom: -14px;
   right: -14px;
 }
+
 .camera-preview.active {
   opacity: 1;
   transform: translateY(0) scale(1);
 }
+
 .camera-preview video {
   width: 100%;
   aspect-ratio: 4 / 3;
@@ -495,6 +789,7 @@ body.is-locked .camera-toggle {
   border-radius: 14px 14px 0 0;
   background: #2b1020;
 }
+
 .camera-status {
   margin: 6px 8px 4px;
   padding: 4px 8px;
@@ -508,6 +803,7 @@ body.is-locked .camera-toggle {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
 .camera-progress {
   margin: 0 10px 6px;
   height: 5px;
@@ -515,6 +811,7 @@ body.is-locked .camera-toggle {
   background: rgba(255, 182, 193, 0.35);
   overflow: hidden;
 }
+
 .camera-progress-bar {
   width: 0%;
   height: 100%;
@@ -522,12 +819,14 @@ body.is-locked .camera-toggle {
   background: linear-gradient(90deg, #ff8fab, #e63956);
   transition: width 0.25s ease;
 }
+
 .camera-legend {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
   padding: 2px 8px 8px;
 }
+
 .legend-item {
   display: flex;
   flex-direction: column;
@@ -539,12 +838,14 @@ body.is-locked .camera-toggle {
   border: 1px solid rgba(255, 182, 193, 0.55);
   text-align: center;
 }
+
 .legend-item span {
   font-size: 0.62rem;
   font-weight: 700;
   color: #5c3b46;
   line-height: 1.2;
 }
+
 .legend-item b {
   font-size: 0.6rem;
   font-weight: 600;
@@ -569,11 +870,16 @@ body.is-locked .camera-toggle {
   will-change: transform, opacity;
   transition: opacity 0.18s ease;
 }
+
 .hand-cursor.active {
   opacity: 1;
 }
+
 .hand-cursor.hover-hit {
+  width: 30px;
+  height: 30px;
   border-color: #ffe066;
+  background: conic-gradient(#ffd166 var(--dwell-progress, 0%), rgba(255, 255, 255, 0.25) 0%);
   box-shadow: 0 0 16px rgba(255, 224, 102, 0.95), 0 0 28px rgba(255, 143, 171, 0.65);
 }
 
@@ -762,6 +1068,7 @@ body.is-locked .camera-toggle {
   transform: scale(1);
   pointer-events: auto;
 }
+
 .flipbook-stage.transition-out {
   opacity: 0;
   transform: scale(0.06) rotateZ(540deg) rotateY(240deg);
@@ -776,12 +1083,14 @@ body.is-locked .camera-toggle {
   text-align: center;
   gap: 14px;
 }
+
 .book-transition-title {
   font-family: 'Dancing Script', 'Quicksand', cursive;
   font-size: clamp(1.65rem, 4.5vw, 2.15rem);
   font-weight: 700;
   color: #c9184a;
 }
+
 .book-transition-sub {
   font-size: clamp(0.84rem, 2.5vw, 0.96rem);
   font-weight: 600;
@@ -789,6 +1098,7 @@ body.is-locked .camera-toggle {
   line-height: 1.5;
   padding: 0 8px;
 }
+
 .book-next-tree-btn {
   position: relative;
   z-index: 20;
@@ -850,7 +1160,8 @@ body.is-locked .camera-toggle {
   inset: 0;
   transform-origin: left center;
   transform-style: preserve-3d;
-  transition: transform 0.85s cubic-bezier(0.645, 0.045, 0.355, 1);
+  will-change: transform;
+  transition: transform 0.72s cubic-bezier(0.25, 0.85, 0.35, 1);
   cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><path d='M14 23.5 C14 23.5 5 17.5 5 10.8 C5 7.6 7.5 5.2 10.5 5.2 C12.4 5.2 13.5 6.2 14 7.3 C14.5 6.2 15.6 5.2 17.5 5.2 C20.5 5.2 23 7.6 23 10.8 C23 17.5 14 23.5 14 23.5 Z' fill='%23e63956' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/></svg>") 14 14, pointer;
 }
 
@@ -862,14 +1173,161 @@ body.is-locked .camera-toggle {
   transform: rotateY(-174deg) translateZ(2px);
 }
 
+.book-sheet.is-curling-hidden {
+  visibility: hidden;
+  transition: none !important;
+}
+
+/* Lớp 5 dải 3D lồng nhau tạo độ võng cong thật khi lật trang */
+.book-curl-overlay {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  z-index: 999;
+  display: none;
+}
+
+.book-curl-overlay.is-active {
+  display: block;
+}
+
+.curl-seg {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.curl-seg-0 {
+  left: 0;
+  width: 20%;
+}
+
+.curl-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.curl-face-back {
+  transform: rotateY(180deg);
+}
+
+.curl-clone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 500%;
+  box-shadow: none !important;
+}
+
+@keyframes curlRootForward {
+  0% {
+    transform: translateZ(10px) rotateY(0deg);
+  }
+
+  100% {
+    transform: translateZ(6px) rotateY(-174deg);
+  }
+}
+
+@keyframes curlRootBackward {
+  0% {
+    transform: translateZ(6px) rotateY(-174deg);
+  }
+
+  100% {
+    transform: translateZ(10px) rotateY(0deg);
+  }
+}
+
+@keyframes curlBendForward {
+
+  0%,
+  100% {
+    transform: rotateY(0deg);
+  }
+
+  30% {
+    transform: rotateY(15deg);
+  }
+
+  58% {
+    transform: rotateY(18deg);
+  }
+
+  85% {
+    transform: rotateY(6deg);
+  }
+}
+
+@keyframes curlBendBackward {
+
+  0%,
+  100% {
+    transform: rotateY(0deg);
+  }
+
+  30% {
+    transform: rotateY(-15deg);
+  }
+
+  58% {
+    transform: rotateY(-18deg);
+  }
+
+  85% {
+    transform: rotateY(-6deg);
+  }
+}
+
+.book-curl-overlay.is-forward .curl-seg-0 {
+  animation: curlRootForward 0.78s cubic-bezier(0.37, 0.05, 0.63, 0.95) forwards;
+}
+
+.book-curl-overlay.is-forward .curl-seg:not(.curl-seg-0) {
+  animation: curlBendForward 0.78s cubic-bezier(0.37, 0.05, 0.63, 0.95) forwards;
+}
+
+.book-curl-overlay.is-backward .curl-seg-0 {
+  animation: curlRootBackward 0.78s cubic-bezier(0.37, 0.05, 0.63, 0.95) forwards;
+}
+
+.book-curl-overlay.is-backward .curl-seg:not(.curl-seg-0) {
+  animation: curlBendBackward 0.78s cubic-bezier(0.37, 0.05, 0.63, 0.95) forwards;
+}
+
+.sheet-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.78;
+  border-radius: inherit;
+  background: linear-gradient(90deg,
+      rgba(120, 62, 82, 0.22) 0%,
+      rgba(180, 120, 140, 0.08) 7%,
+      rgba(255, 255, 255, 0.52) 26%,
+      rgba(255, 255, 255, 0.1) 52%,
+      rgba(160, 100, 120, 0.05) 84%,
+      rgba(120, 62, 82, 0.14) 100%);
+}
+
 .sheet-face {
   position: absolute;
   inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  border-radius: 4px 16px 16px 4px;
+  border-radius: 6px 24px 24px 6px / 14px 12px 12px 14px;
   overflow: hidden;
-  box-shadow: 0 14px 36px rgba(140, 82, 102, 0.24), inset 8px 0 16px rgba(140, 82, 102, 0.08);
+  box-shadow: 0 14px 36px rgba(140, 82, 102, 0.24), inset 10px 0 18px rgba(140, 82, 102, 0.12);
   background: #fffafb;
   border: 1.5px solid rgba(255, 182, 193, 0.7);
   display: flex;
@@ -891,10 +1349,51 @@ body.is-locked .camera-toggle {
   color: #c96480;
   font-size: 0.95rem;
   font-weight: 700;
-  opacity: 0.75;
+  opacity: 0.85;
   padding: 20px;
   border: 1.5px dashed rgba(230, 57, 86, 0.35);
   border-radius: 12px;
+}
+
+/* Sticker công chúa & dễ thương ở trang bên trái */
+.sheet-sticker-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+}
+
+.sheet-sticker-badge {
+  width: clamp(112px, 24vw, 152px);
+  height: clamp(112px, 24vw, 152px);
+  border-radius: 30% 70% 62% 38% / 44% 38% 62% 56%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fff0f5 68%, #ffdbe7 100%);
+  border: 4px solid #ffffff;
+  box-shadow:
+    0 10px 24px rgba(214, 77, 118, 0.22),
+    0 0 0 2px rgba(255, 182, 193, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(var(--sticker-rot, -3deg));
+}
+
+.sheet-sticker-svg {
+  width: 72%;
+  height: 72%;
+  filter: drop-shadow(0 3px 6px rgba(180, 75, 110, 0.2));
+}
+
+.sheet-sticker-label {
+  font-family: "Dancing Script", cursive, sans-serif;
+  font-size: clamp(1.1rem, 2.5vw, 1.35rem);
+  font-weight: 700;
+  color: #c9184a;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
 }
 
 /* Bìa sách pastel hồng lãng mạn */
@@ -1042,34 +1541,42 @@ body.is-locked .camera-toggle {
     width: clamp(145px, 42vw, 200px);
     height: clamp(210px, 42dvh, 280px);
   }
+
   .book-3d.is-open {
     transform: translateX(44%) rotateX(22deg) rotateY(-8deg) rotateZ(-2deg);
   }
+
   .sheet-face {
     padding: 10px;
   }
+
   .book-photo-caption {
     font-size: 0.8rem;
   }
+
   .book-page-num {
     font-size: 0.68rem;
     bottom: 6px;
     right: 8px;
   }
+
   .gallery-footer.corner {
     right: 14px;
     bottom: 54px;
   }
+
   .pill-btn {
     padding: 10px 24px;
     font-size: 0.92rem;
   }
+
   .camera-toggle {
     top: 14px;
     right: 14px;
     width: 40px;
     height: 40px;
   }
+
   .camera-preview {
     top: 62px;
     right: 12px;

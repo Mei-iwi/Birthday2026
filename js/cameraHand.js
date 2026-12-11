@@ -42,9 +42,9 @@ export function initCameraHandControl({
   let lastStatusText = "";
 
   function getIdleStatus() {
-    if (sceneMode === "book") return "Vẫy trái/phải lật trang · Nắm để đi tiếp";
-    if (sceneMode === "tree") return "5 ngón xoay · 1 ngón chỉ · Nắm mở ảnh";
-    return "Xòe 5 ngón xoay · 2 ngón zoom · Nắm thổi";
+    if (sceneMode === "book") return "1 ngón: Chỉ / Giữ chọn · Vẫy: Lật trang";
+    if (sceneMode === "tree") return "1 ngón: Giữ mở ảnh · 5 ngón: Xoay · Nắm: Đóng";
+    return "1 ngón: Chuột · 5 ngón: Xoay · Nắm: Thổi";
   }
 
   function setStatus(text) {
@@ -126,8 +126,8 @@ export function initCameraHandControl({
       return;
     }
 
-    // 2. Chạm & di chuyển bằng 1 ngón trỏ (áp dụng cho bánh kem và cây kỷ niệm)
-    if (sceneMode !== "book" && !thumbUp && indexUp && !middleUp && !ringUp && !pinkyUp) {
+    // 2. Di chuyển con trỏ ảo bằng 1 ngón trỏ thay cho chuột (hoạt động trên mọi màn)
+    if (!thumbUp && indexUp && !middleUp && !ringUp && !pinkyUp) {
       prevPalm = null;
       smoothPinchDist = null;
       prevPinchDist = null;
@@ -141,12 +141,18 @@ export function initCameraHandControl({
       if (!smoothNdc) {
         smoothNdc = { x: rawX, y: rawY };
       } else {
-        smoothNdc.x += (rawX - smoothNdc.x) * 0.45;
-        smoothNdc.y += (rawY - smoothNdc.y) * 0.45;
+        smoothNdc.x += (rawX - smoothNdc.x) * 0.42;
+        smoothNdc.y += (rawY - smoothNdc.y) * 0.42;
       }
       lastHoverNdc = { x: smoothNdc.x, y: smoothNdc.y };
       if (onHover) onHover(smoothNdc.x, smoothNdc.y);
-      setStatus(sceneMode === "tree" ? "1 ngón: Chỉ ảnh (Nắm để mở)" : "1 ngón: Di chuyển chạm bánh");
+      if (sceneMode === "tree") {
+        setStatus("1 ngón: Di chuyển / Giữ vào ảnh để mở");
+      } else if (sceneMode === "book") {
+        setStatus("1 ngón: Di chuyển / Giữ lên trang để bấm");
+      } else {
+        setStatus("1 ngón: Di chuyển chạm bánh");
+      }
       return;
     }
 

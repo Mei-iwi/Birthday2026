@@ -14,16 +14,18 @@ function calcAge(birthStr, targetStr) {
 const AGE = calcAge(BIRTH_DATE, TARGET_DATE);
 
 export const USER_CONFIG = {
-  // Mã PIN mở khóa (6 số) & ảnh hiển thị bên trái khung nhập PIN
+  // Mã PIN mở khóa (6 số) & mã PIN ẩn Giáng Sinh (251226)
   pinCode: "221205",
+  christmasPinCode: "251226",
   pinImageUrl: "./images/pin-cover.jpg",
 
   birthDate: BIRTH_DATE,
   targetDate: TARGET_DATE,
   age: AGE,
 
-  // Đường dẫn file nhạc nền (đoạn clip 44.56s)
+  // Đường dẫn file nhạc nền (sinh nhật & giáng sinh ẩn)
   bgmUrl: "./Shape_Of_My_Heart.mp3",
+  christmasBgmUrl: "./Christmas%20.mp3",
   bgmClimaxStart: 0,
 
   // Phụ đề lời bài hát đồng bộ theo 44.56s của Shape_Of_My_Heart.mp3
@@ -43,8 +45,8 @@ export const USER_CONFIG = {
   poeticLines: [
     `${TARGET_DATE}\nSinh nhật tuổi ${AGE}`,
     "Nắng mai rọi sáng khung trời,\nĐất quay trở lại đúng nơi ban đầu.",
-    "Chúc bé thuận lợi về sau,\nTìm nơi xứng đáng, khởi đầu vững vàng.",
-    "Mai này công việc thênh thang,\nĐừng quên bên cạnh sẵn sàng đồng minh.",
+    "Tuổi mới rạng rỡ sắc màu,\nChạm tay ước muốn, nhịp cầu hanh thông.",
+    "Nụ cười rạng rỡ bên trong,\nĂn ngon ngủ kỹ, thong dong mỗi ngày.",
     "Happy Birthday"
   ],
 

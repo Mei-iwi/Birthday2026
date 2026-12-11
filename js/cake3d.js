@@ -26,6 +26,7 @@ export function createBirthdayCakeScene({
   onCakeClick,
   onAssembleStart,
   onBlowOut,
+  onBeforeFountain,
   onFountainStart,
   onVerseChange,
   onFountainEnded
@@ -817,6 +818,28 @@ export function createBirthdayCakeScene({
     stateStartTime = performance.now();
   }
 
+  let isWaitingForCalendar = false;
+
+  function startFountainPhase() {
+    isWaitingForCalendar = false;
+    currentState = CAKE_STATE.FOUNTAIN;
+    stateStartTime = performance.now();
+    cakeMaterial.uniforms.uFountainActive.value = 1.0;
+
+    verseIdx = 0;
+    versePhase = "rise";
+    versePhaseStart = performance.now();
+    if (poeticLines.length > 0) {
+      updateTextTargets(poeticLines[0]);
+      if (onVerseChange) onVerseChange(0);
+    }
+    if (onFountainStart) onFountainStart();
+  }
+
+  function resumeFountain() {
+    if (!isWaitingForCalendar) return;
+    startFountainPhase();
+  }
   function finishFountain() {
     if (currentState !== CAKE_STATE.FOUNTAIN) return;
     currentState = CAKE_STATE.FADING;
@@ -1091,18 +1114,12 @@ export function createBirthdayCakeScene({
       const p = Math.min(1, (now - stateStartTime) / 950);
       cakeMaterial.uniforms.uConverge.value = p;
       if (p >= 1) {
-        currentState = CAKE_STATE.FOUNTAIN;
-        stateStartTime = now;
-        cakeMaterial.uniforms.uFountainActive.value = 1.0;
-
-        verseIdx = 0;
-        versePhase = "rise";
-        versePhaseStart = now;
-        if (poeticLines.length > 0) {
-          updateTextTargets(poeticLines[0]);
-          if (onVerseChange) onVerseChange(0);
+        if (onBeforeFountain && !isWaitingForCalendar) {
+          isWaitingForCalendar = true;
+          onBeforeFountain();
+        } else if (!onBeforeFountain) {
+          startFountainPhase();
         }
-        if (onFountainStart) onFountainStart();
       }
     } else if (currentState === CAKE_STATE.FOUNTAIN) {
       cakeMaterial.uniforms.uFountainTime.value = (now - stateStartTime) * 0.001;
@@ -1207,6 +1224,7 @@ export function createBirthdayCakeScene({
   return {
     startAssemble,
     blowOut,
+    resumeFountain,
     finishFountain,
     rotateBy(dRotY, dRotX) {
       if (currentState !== CAKE_STATE.IDLE && currentState !== CAKE_STATE.ASSEMBLING) return;

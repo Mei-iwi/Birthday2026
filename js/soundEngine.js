@@ -14,6 +14,15 @@ export class BlinkSoundEngine {
     this.mode = "cake"; // "cake" | "climax"
 
     this.bgmAudio = null;
+    this.christmasAudio = null;
+    this.bgmBuffer = null;
+    this.bgmDecodePromise = null;
+    this.climaxSource = null;
+    this.climaxGain = null;
+    this.climaxLoopStart = 0;
+    this.climaxLoopEnd = 0;
+    this.climaxPlayStartCtxTime = 0;
+    this.lyricTimer = null;
     this.hasSeekedClimax = false;
     this.lastLyric = "";
 
@@ -85,6 +94,7 @@ export class BlinkSoundEngine {
     if (this.bgmAudio && this.bgmAudio.preload === "none") {
       this.bgmAudio.preload = "auto";
     }
+    this.preloadClimaxBuffer();
     if (!this.enabled) {
       this.enabled = true;
       this.masterGain.gain.setTargetAtTime(0.85, this.ctx.currentTime, 0.05);
@@ -113,6 +123,11 @@ export class BlinkSoundEngine {
       this.bgmAudio.src = "";
       this.bgmAudio = null;
     }
+    if (this.christmasAudio) {
+      this.christmasAudio.pause();
+      this.christmasAudio.src = "";
+      this.christmasAudio = null;
+    }
     if (this.ctx) {
       this.ctx.close();
       this.ctx = null;
@@ -133,9 +148,16 @@ export class BlinkSoundEngine {
     if (this.mode === "climax") {
       this.stopCakeBGM();
       this.stopSparkles();
+      this.stopChristmasBGM();
       this.startClimaxBGM();
+    } else if (this.mode === "christmas") {
+      this.stopCakeBGM();
+      this.stopSparkles();
+      this.stopClimaxBGM();
+      this.startChristmasBGM();
     } else {
       this.stopClimaxBGM();
+      this.stopChristmasBGM();
       this.startCakeBGM();
       this.startSparkles();
     }
@@ -143,13 +165,172 @@ export class BlinkSoundEngine {
 
   stopBGM() {
     this.stopClimaxBGM();
+    this.stopChristmasBGM();
     this.stopCakeBGM();
     this.stopSparkles();
   }
 
+  startChristmasBGM() {
+    if (!USER_CONFIG.christmasBgmUrl) return;
+    if (!this.christmasAudio) {
+      this.christmasAudio = new Audio(USER_CONFIG.christmasBgmUrl);
+      this.christmasAudio.loop = true;
+      this.christmasAudio.volume = 0.85;
+      this.christmasAudio.preload = "auto";
+    }
+    this.christmasAudio.play().catch(() => {});
+  }
+
+  stopChristmasBGM() {
+    if (this.christmasAudio) {
+      this.christmasAudio.pause();
+      try {
+        this.christmasAudio.currentTime = 0;
+      } catch (_) {}
+    }
+  }
+
+  // Tải & giải mã MP3 thành AudioBuffer để lặp lại mượt mà không khựng (gapless loop)
+  preloadClimaxBuffer() {
+    if (!USER_CONFIG.bgmUrl || !this.ctx || this.bgmBuffer || this.bgmDecodePromise) {
+      return this.bgmDecodePromise;
+    }
+    this.bgmDecodePromise = fetch(USER_CONFIG.bgmUrl)
+      .then((res) => {
+        if (!res.ok) throw new Error("BGM fetch failed");
+        return res.arrayBuffer();
+      })
+      .then((arrBuf) => this.ctx.decodeAudioData(arrBuf))
+      .then((decoded) => {
+        // Cắt bỏ khoảng lặng đầu/cuối do MP3 encoder tạo ra để vòng lặp liền mạch
+        const sr = decoded.sampleRate;
+        const len = decoded.length;
+        const ch0 = decoded.getChannelData(0);
+        const ch1 = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : ch0;
+        const threshold = 0.0025;
+
+        let startSample = 0;
+        while (
+          startSample < len - 1 &&
+          Math.abs(ch0[startSample]) < threshold &&
+          Math.abs(ch1[startSample]) < threshold
+        ) {
+          startSample++;
+        }
+
+        let endSample = len - 1;
+        while (
+          endSample > startSample + sr &&
+          Math.abs(ch0[endSample]) < threshold &&
+          Math.abs(ch1[endSample]) < threshold
+        ) {
+          endSample--;
+        }
+
+        // Crossfade nhẹ 0.35s cuối vào đầu buffer để điểm lặp chuyển êm hoàn toàn
+        const trimmedLen = endSample - startSample + 1;
+        const fadeSamples = Math.min(Math.floor(sr * 0.35), Math.floor(trimmedLen * 0.05));
+        const loopLen = trimmedLen - fadeSamples;
+
+        if (fadeSamples > 64 && loopLen > sr) {
+          const seamlessBuf = this.ctx.createBuffer(decoded.numberOfChannels, loopLen, sr);
+          for (let c = 0; c < decoded.numberOfChannels; c++) {
+            const src = decoded.getChannelData(c);
+            const dst = seamlessBuf.getChannelData(c);
+            for (let i = 0; i < loopLen; i++) {
+              dst[i] = src[startSample + i];
+            }
+            // Trộn êm phần đuôi vào phần đầu của vòng lặp
+            for (let i = 0; i < fadeSamples; i++) {
+              const t = i / fadeSamples;
+              const tailSample = src[startSample + loopLen + i];
+              dst[i] = dst[i] * t + tailSample * (1 - t);
+            }
+          }
+          this.bgmBuffer = seamlessBuf;
+          this.climaxLoopStart = 0;
+          this.climaxLoopEnd = seamlessBuf.duration;
+        } else {
+          this.bgmBuffer = decoded;
+          this.climaxLoopStart = startSample / sr;
+          this.climaxLoopEnd = endSample / sr;
+        }
+        return this.bgmBuffer;
+      })
+      .catch(() => {
+        this.bgmDecodePromise = null;
+        return null;
+      });
+    return this.bgmDecodePromise;
+  }
+
+  syncLyricAtTime(t) {
+    if (!this.enabled || this.mode !== "climax") return;
+    const lyrics = USER_CONFIG.bgmLyrics || [];
+    let activeLine = "";
+    for (let i = 0; i < lyrics.length; i++) {
+      if (t >= lyrics[i][0]) {
+        activeLine = lyrics[i][1];
+      } else {
+        break;
+      }
+    }
+    if (activeLine !== this.lastLyric) {
+      this.lastLyric = activeLine;
+      this.onLyricChange(activeLine);
+    }
+  }
+
   startClimaxBGM() {
-    if (!this.bgmAudio) return;
     const startSec = USER_CONFIG.bgmClimaxStart ?? 0;
+
+    // Ưu tiên phát bằng Web Audio AudioBuffer (sample-accurate gapless loop, không khựng khi lặp)
+    if (this.bgmBuffer && this.ctx) {
+      this.stopClimaxAudioElement();
+      if (this.climaxSource) {
+        try {
+          this.climaxSource.stop();
+        } catch (_) {}
+        this.climaxSource.disconnect();
+      }
+      if (this.climaxGain) {
+        this.climaxGain.disconnect();
+      }
+
+      const gain = this.ctx.createGain();
+      const now = this.ctx.currentTime;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.9, now + 0.45);
+      gain.connect(this.masterGain);
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.bgmBuffer;
+      src.loop = true;
+      src.loopStart = this.climaxLoopStart;
+      src.loopEnd = this.climaxLoopEnd;
+      src.connect(gain);
+
+      const loopDur = Math.max(0.1, this.climaxLoopEnd - this.climaxLoopStart);
+      const offset = Math.max(this.climaxLoopStart, Math.min(this.climaxLoopEnd - 0.1, startSec));
+      src.start(now, offset);
+
+      this.climaxSource = src;
+      this.climaxGain = gain;
+      this.climaxPlayStartCtxTime = now - (offset - this.climaxLoopStart);
+
+      clearInterval(this.lyricTimer);
+      this.syncLyricAtTime(offset);
+      this.lyricTimer = setInterval(() => {
+        if (!this.enabled || this.mode !== "climax" || !this.ctx) return;
+        const elapsed = ((this.ctx.currentTime - this.climaxPlayStartCtxTime) % loopDur) + this.climaxLoopStart;
+        this.syncLyricAtTime(elapsed);
+      }, 250);
+      return;
+    }
+
+    // Dự phòng nếu AudioBuffer chưa giải mã xong
+    this.preloadClimaxBuffer();
+    if (!this.bgmAudio) return;
 
     const trySeekToClimax = () => {
       if (this.hasSeekedClimax) return;
@@ -179,13 +360,30 @@ export class BlinkSoundEngine {
     if (this._syncLyric) this._syncLyric();
   }
 
-  stopClimaxBGM() {
+  stopClimaxAudioElement() {
     if (this.bgmAudio) {
       this.bgmAudio.pause();
       try {
         this.bgmAudio.currentTime = USER_CONFIG.bgmClimaxStart ?? 0;
       } catch (_) {}
     }
+  }
+
+  stopClimaxBGM() {
+    clearInterval(this.lyricTimer);
+    this.lyricTimer = null;
+    if (this.climaxSource) {
+      try {
+        this.climaxSource.stop();
+      } catch (_) {}
+      this.climaxSource.disconnect();
+      this.climaxSource = null;
+    }
+    if (this.climaxGain) {
+      this.climaxGain.disconnect();
+      this.climaxGain = null;
+    }
+    this.stopClimaxAudioElement();
     this.hasSeekedClimax = false;
     this.lastLyric = "";
     this.onLyricChange("");
@@ -335,5 +533,61 @@ export class BlinkSoundEngine {
     notes.forEach((f, idx) => {
       this.playBell(f, 1.1, 0.075, idx * 0.09);
     });
+  }
+
+  // Tiếng "Ho-Ho-Ho!" trầm ấm + chuông xe trượt tuyết của ông già Noel
+  playSantaHoHo() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const pitches = [118, 132, 146];
+    pitches.forEach((freq, idx) => {
+      const start = now + idx * 0.28;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.86, start + 0.22);
+
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(440, start);
+      filter.Q.value = 2.4;
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.24, start + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.23);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.25);
+
+      // Tiếng chuông nhỏ leng keng đi kèm
+      this.playBell(2637 + idx * 240, 0.22, 0.045, idx * 0.28);
+    });
+  }
+
+  // Tiếng trượt vấp té dễ thương khi ông già Noel đi bộ trên tuyết
+  playSantaTripSFX() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(540, now);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.26);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.3);
+
+    this.playBell(880, 0.28, 0.05, 0.16);
   }
 }
